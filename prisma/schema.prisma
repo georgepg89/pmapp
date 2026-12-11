@@ -1,0 +1,968 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum ConfidentialityLevel {
+  GENERAL
+  INTERNAL
+  CONFIDENTIAL
+  HIGHLY_CONFIDENTIAL
+}
+
+enum SurveyStatus {
+  DRAFT
+  PLANNED
+  IN_PROGRESS
+  UNDER_REVIEW
+  APPROVED
+  ON_HOLD
+  COMPLETED
+  ARCHIVED
+}
+
+enum PriorityLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ChecklistResponseType {
+  YES_NO
+  PASS_FAIL
+  SATISFACTORY_UNSATISFACTORY
+  NUMERIC
+  TEXT
+  DROPDOWN
+  DATE
+  NOT_APPLICABLE
+}
+
+enum ChecklistItemStatus {
+  PENDING
+  COMPLETED
+  FLAGGED
+  NOT_APPLICABLE
+}
+
+enum ObservationType {
+  ADVANTAGE
+  DISADVANTAGE
+  OPPORTUNITY
+  RISK
+  OBSERVATION
+}
+
+enum CostStatus {
+  ESTIMATED
+  CONFIRMED
+}
+
+enum CostVersionStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
+
+enum NegotiationStage {
+  NOT_STARTED
+  INITIAL_DISCUSSION
+  PROPOSAL_SUBMITTED
+  UNDER_NEGOTIATION
+  COUNTEROFFER_RECEIVED
+  AWAITING_APPROVAL
+  AGREED
+  REJECTED
+  ON_HOLD
+  CLOSED
+}
+
+enum MilestoneStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  DELAYED
+  CANCELLED
+}
+
+enum TaskStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  AWAITING_RESPONSE
+  UNDER_REVIEW
+  COMPLETED
+  REOPENED
+  CANCELLED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum ExportFormat {
+  PDF
+  XLSX
+  DOCX
+}
+
+enum ConfidentialEntityType {
+  SURVEY
+  OBSERVATION
+  RESEARCH_FINDING
+  ATTACHMENT
+  COST_ESTIMATE
+  NEGOTIATION_THREAD
+  NEGOTIATION_ENTRY
+  TASK
+  WEEKLY_REPORT
+}
+
+// ============================================================================
+// IDENTITY, RBAC & CONFIGURATION
+// ============================================================================
+
+model User {
+  id                  String    @id @default(uuid()) @db.Uuid
+  loginId             String    @unique @db.VarChar(64)
+  email               String    @unique @db.VarChar(255)
+  fullName            String    @db.VarChar(150)
+  jobTitle            String?   @db.VarChar(120)
+  department          String?   @db.VarChar(120)
+  passwordHash        String    @db.Text
+  isActive            Boolean   @default(true)
+  mustChangePassword  Boolean   @default(true)
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  passwordChangedAt   DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  rolesAssigned               UserRole[]                  @relation("UserRoleSubject")
+  rolesGrantedBy              UserRole[]                  @relation("UserRoleAssigner")
+  permissionOverrides         UserPermissionOverride[]    @relation("OverrideSubject")
+  overridesUpdatedBy          UserPermissionOverride[]    @relation("OverrideUpdater")
+  sessions                    Session[]
+  configsUpdated              SystemConfig[]
+  confidentialGrantsReceived  ConfidentialAccessGrant[]   @relation("GrantUser")
+  confidentialGrantsIssued    ConfidentialAccessGrant[]   @relation("GrantIssuer")
+  surveysOwned                Survey[]                    @relation("SurveyOwner")
+  surveysCreated              Survey[]                    @relation("SurveyCreator")
+  surveysUpdated              Survey[]                    @relation("SurveyUpdater")
+  surveyAssignments           SurveyAssignment[]          @relation("SurveyAssignee")
+  surveyAssignmentsCreated    SurveyAssignment[]          @relation("SurveyAssigner")
+  checklistTemplatesCreated   SurveyChecklistTemplate[]
+  checklistResponsesCompleted SurveyChecklistResponse[]
+  observationsAuthored        SurveyObservation[]         @relation("ObservationAuthor")
+  observationsUpdated         SurveyObservation[]         @relation("ObservationUpdater")
+  researchFindingsAuthored    ResearchFinding[]           @relation("FindingAuthor")
+  researchFindingsUpdated     ResearchFinding[]           @relation("FindingUpdater")
+  attachmentsUploaded         Attachment[]
+  costCategoriesCreated       CostCategory[]
+  costEstimatesCreated        CostEstimate[]
+  costVersionsCreated         CostEstimateVersion[]       @relation("CostVersionCreator")
+  costVersionsSubmitted       CostEstimateVersion[]       @relation("CostVersionSubmitter")
+  costVersionsApproved        CostEstimateVersion[]       @relation("CostVersionApprover")
+  costLineItemsEntered        CostLineItem[]              @relation("CostItemCreator")
+  costLineItemsUpdated        CostLineItem[]              @relation("CostItemUpdater")
+  negotiationThreadsCreated   NegotiationThread[]
+  negotiationEntriesCreated   NegotiationEntry[]          @relation("NegotiationEntryCreator")
+  negotiationEntriesUpdated   NegotiationEntry[]          @relation("NegotiationEntryUpdater")
+  negotiationRevisionsEdited  NegotiationEntryRevision[]
+  negotiationRepliesAuthored  NegotiationReply[]
+  milestonesAssigned          ProjectMilestone[]          @relation("MilestoneAssignee")
+  milestonesCreated           ProjectMilestone[]          @relation("MilestoneCreator")
+  tasksCreated                Task[]                      @relation("TaskCreator")
+  tasksReviewed               Task[]                      @relation("TaskReviewer")
+  taskAssignments             TaskAssignment[]            @relation("TaskAssignee")
+  taskAssignmentsCreated      TaskAssignment[]            @relation("TaskAssigner")
+  taskUpdates                 TaskUpdate[]
+  taskComments                TaskComment[]
+  notifications               Notification[]
+  notificationPreference      NotificationPreference?
+  notificationDeliveries      NotificationDeliveryLog[]
+  activityLogs                ActivityLog[]
+  weeklyReportsGenerated      WeeklyReport[]
+  reportExportsRequested      ReportGenerationHistory[]
+
+  @@index([isActive, fullName])
+  @@index([department])
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique @db.VarChar(64)
+  name        String   @db.VarChar(120)
+  description String?  @db.Text
+  isSystem    Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  permissions        RolePermission[]
+  users              UserRole[]
+  confidentialGrants ConfidentialAccessGrant[] @relation("GrantRole")
+}
+
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique @db.VarChar(100)
+  module      String   @db.VarChar(64)
+  action      String   @db.VarChar(64)
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  roles         RolePermission[]
+  userOverrides UserPermissionOverride[]
+
+  @@index([module])
+}
+
+model RolePermission {
+  roleId       String   @db.Uuid
+  permissionId String   @db.Uuid
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  roleId       String   @db.Uuid
+  assignedById String?  @db.Uuid
+  assignedAt   DateTime @default(now())
+
+  user       User  @relation("UserRoleSubject", fields: [userId], references: [id], onDelete: Cascade)
+  role       Role  @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  assignedBy User? @relation("UserRoleAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+}
+
+model UserPermissionOverride {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  permissionId String   @db.Uuid
+  granted      Boolean
+  reason       String?  @db.Text
+  updatedById  String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user       User       @relation("OverrideSubject", fields: [userId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  updatedBy  User?      @relation("OverrideUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, permissionId])
+}
+
+model Session {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  tokenHash     String    @unique @db.VarChar(128)
+  ipAddress     String?   @db.VarChar(64)
+  userAgent     String?   @db.VarChar(512)
+  expiresAt     DateTime
+  idleExpiresAt DateTime
+  revokedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model LoginAttempt {
+  id               String   @id @default(uuid()) @db.Uuid
+  loginIdAttempted String   @db.VarChar(64)
+  ipAddress        String   @db.VarChar(64)
+  success          Boolean
+  failureReason    String?  @db.VarChar(120)
+  createdAt        DateTime @default(now())
+
+  @@index([ipAddress, createdAt])
+  @@index([loginIdAttempted, createdAt])
+}
+
+model SystemConfig {
+  key         String   @id @db.VarChar(100)
+  value       Json
+  description String?  @db.Text
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+model SequenceCounter {
+  prefix       String @db.VarChar(16)
+  year         Int
+  currentValue Int    @default(0)
+
+  @@id([prefix, year])
+}
+
+// ============================================================================
+// CONFIDENTIALITY ACCESS CONTROL
+// ============================================================================
+
+model ConfidentialAccessGrant {
+  id            String                 @id @default(uuid()) @db.Uuid
+  entityType    ConfidentialEntityType
+  entityId      String                 @db.Uuid
+  granteeUserId String?                @db.Uuid
+  granteeRoleId String?                @db.Uuid
+  canView       Boolean                @default(true)
+  canEdit       Boolean                @default(false)
+  canExport     Boolean                @default(false)
+  grantedById   String                 @db.Uuid
+  expiresAt     DateTime?
+  revokedAt     DateTime?
+  createdAt     DateTime               @default(now())
+
+  granteeUser User? @relation("GrantUser", fields: [granteeUserId], references: [id], onDelete: Cascade)
+  granteeRole Role? @relation("GrantRole", fields: [granteeRoleId], references: [id], onDelete: Cascade)
+  grantedBy   User  @relation("GrantIssuer", fields: [grantedById], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId, revokedAt])
+  @@index([granteeUserId, revokedAt])
+  @@index([granteeRoleId, revokedAt])
+}
+
+// ============================================================================
+// LOCATION SURVEYS, CHECKLISTS, OBSERVATIONS & RESEARCH
+// ============================================================================
+
+model Survey {
+  id                String               @id @default(uuid()) @db.Uuid
+  referenceNo       String               @unique @db.VarChar(32)
+  title             String               @db.VarChar(200)
+  locationName      String               @db.VarChar(200)
+  address           String               @db.VarChar(300)
+  city              String               @db.VarChar(120)
+  state             String?              @db.VarChar(120)
+  country           String               @db.VarChar(120)
+  latitude          Decimal?             @db.Decimal(10, 7)
+  longitude         Decimal?             @db.Decimal(10, 7)
+  surveyDate        DateTime
+  ownerId           String               @db.Uuid
+  status            SurveyStatus         @default(DRAFT)
+  priority          PriorityLevel        @default(MEDIUM)
+  description       String?              @db.Text
+  overallEvaluation String?              @db.Text
+  confidentiality   ConfidentialityLevel @default(INTERNAL)
+  createdById       String               @db.Uuid
+  updatedById       String?              @db.Uuid
+  deletedAt         DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  owner              User                      @relation("SurveyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy          User                      @relation("SurveyCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy          User?                     @relation("SurveyUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  assignments        SurveyAssignment[]
+  checklistResponses SurveyChecklistResponse[]
+  observations       SurveyObservation[]
+  researchFindings   ResearchFinding[]
+  attachments        Attachment[]
+  costEstimates      CostEstimate[]
+  negotiationThreads NegotiationThread[]
+  milestones         ProjectMilestone[]
+  tasks              Task[]
+
+  @@index([status, priority, deletedAt])
+  @@index([ownerId, deletedAt])
+  @@index([city, country])
+  @@index([surveyDate])
+  @@index([confidentiality, deletedAt])
+}
+
+model SurveyAssignment {
+  id             String   @id @default(uuid()) @db.Uuid
+  surveyId       String   @db.Uuid
+  userId         String   @db.Uuid
+  assignmentRole String   @default("MEMBER") @db.VarChar(64)
+  assignedById   String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  survey     Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  user       User   @relation("SurveyAssignee", fields: [userId], references: [id], onDelete: Cascade)
+  assignedBy User   @relation("SurveyAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@unique([surveyId, userId])
+  @@index([userId])
+}
+
+model SurveyChecklistTemplate {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(180)
+  description String?  @db.Text
+  category    String   @db.VarChar(100)
+  isActive    Boolean  @default(true)
+  version     Int      @default(1)
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy User                    @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  items     ChecklistTemplateItem[]
+
+  @@index([isActive, category])
+}
+
+model ChecklistTemplateItem {
+  id           String                @id @default(uuid()) @db.Uuid
+  templateId   String                @db.Uuid
+  sortOrder    Int
+  name         String                @db.VarChar(200)
+  description  String?               @db.Text
+  category     String                @db.VarChar(100)
+  responseType ChecklistResponseType
+  options      Json?
+  isMandatory  Boolean               @default(false)
+  isActive     Boolean               @default(true)
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  template  SurveyChecklistTemplate   @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  responses SurveyChecklistResponse[]
+
+  @@index([templateId, sortOrder])
+}
+
+model SurveyChecklistResponse {
+  id                   String                @id @default(uuid()) @db.Uuid
+  surveyId             String                @db.Uuid
+  templateItemId       String?               @db.Uuid
+  itemNameSnapshot     String                @db.VarChar(200)
+  categorySnapshot     String                @db.VarChar(100)
+  responseTypeSnapshot ChecklistResponseType
+  optionsSnapshot      Json?
+  isMandatorySnapshot  Boolean               @default(false)
+  status               ChecklistItemStatus   @default(PENDING)
+  responseValue        String?               @db.Text
+  numericValue         Decimal?              @db.Decimal(18, 4)
+  dateValue            DateTime?
+  comments             String?               @db.Text
+  completedById        String?               @db.Uuid
+  completedAt          DateTime?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  survey       Survey                 @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  templateItem ChecklistTemplateItem? @relation(fields: [templateItemId], references: [id], onDelete: SetNull)
+  completedBy  User?                  @relation(fields: [completedById], references: [id], onDelete: SetNull)
+
+  @@index([surveyId, status])
+}
+
+model SurveyObservation {
+  id              String               @id @default(uuid()) @db.Uuid
+  surveyId        String               @db.Uuid
+  type            ObservationType
+  title           String               @db.VarChar(200)
+  content         String               @db.Text
+  confidentiality ConfidentialityLevel @default(INTERNAL)
+  authorId        String               @db.Uuid
+  updatedById     String?              @db.Uuid
+  deletedAt       DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  survey    Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  author    User   @relation("ObservationAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  updatedBy User?  @relation("ObservationUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([surveyId, type, deletedAt])
+}
+
+model ResearchFinding {
+  id              String               @id @default(uuid()) @db.Uuid
+  surveyId        String               @db.Uuid
+  title           String               @db.VarChar(200)
+  description     String               @db.Text
+  source          String?              @db.VarChar(200)
+  referenceUrl    String?              @db.VarChar(1000)
+  category        String               @db.VarChar(100)
+  confidentiality ConfidentialityLevel @default(INTERNAL)
+  authorId        String               @db.Uuid
+  updatedById     String?              @db.Uuid
+  deletedAt       DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  survey    Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  author    User   @relation("FindingAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  updatedBy User?  @relation("FindingUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([surveyId, category, deletedAt])
+}
+
+// ============================================================================
+// PRIVATE ATTACHMENTS & DOCUMENTS
+// ============================================================================
+
+model Attachment {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  entityType         ConfidentialEntityType
+  entityId           String                 @db.Uuid
+  surveyId           String?                @db.Uuid
+  fileName           String                 @db.VarChar(255)
+  mimeType           String                 @db.VarChar(128)
+  sizeBytes          Int
+  sha256             String                 @db.VarChar(64)
+  storageKey         String                 @unique @db.VarChar(512)
+  versionNumber      Int                    @default(1)
+  parentAttachmentId String?                @db.Uuid
+  confidentiality    ConfidentialityLevel   @default(INTERNAL)
+  uploadedById       String                 @db.Uuid
+  deletedAt          DateTime?
+  createdAt          DateTime               @default(now())
+
+  survey           Survey?      @relation(fields: [surveyId], references: [id], onDelete: SetNull)
+  uploadedBy       User         @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  parentAttachment Attachment?  @relation("AttachmentVersions", fields: [parentAttachmentId], references: [id], onDelete: SetNull)
+  versions         Attachment[] @relation("AttachmentVersions")
+
+  @@index([entityType, entityId, deletedAt])
+  @@index([surveyId, deletedAt])
+}
+
+// ============================================================================
+// COST ESTIMATOR
+// ============================================================================
+
+model CostCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique @db.VarChar(64)
+  name        String   @db.VarChar(120)
+  description String?  @db.Text
+  sortOrder   Int      @default(0)
+  isSystem    Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  lineItems CostLineItem[]
+
+  @@index([isActive, sortOrder])
+}
+
+model CostEstimate {
+  id              String               @id @default(uuid()) @db.Uuid
+  surveyId        String               @db.Uuid
+  title           String               @db.VarChar(200)
+  currency        String               @default("USD") @db.VarChar(10)
+  confidentiality ConfidentialityLevel @default(INTERNAL)
+  activeVersionId String?              @db.Uuid
+  createdById     String               @db.Uuid
+  deletedAt       DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  survey    Survey                @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  createdBy User                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  versions  CostEstimateVersion[]
+
+  @@index([surveyId, deletedAt])
+}
+
+model CostEstimateVersion {
+  id                 String            @id @default(uuid()) @db.Uuid
+  estimateId         String            @db.Uuid
+  versionNumber      Int
+  status             CostVersionStatus @default(DRAFT)
+  contingencyPercent Decimal           @default(0) @db.Decimal(7, 4)
+  taxPercent         Decimal           @default(0) @db.Decimal(7, 4)
+  additionalCharges  Decimal           @default(0) @db.Decimal(18, 4)
+  subtotalAmount     Decimal           @default(0) @db.Decimal(18, 4)
+  contingencyAmount  Decimal           @default(0) @db.Decimal(18, 4)
+  taxAmount          Decimal           @default(0) @db.Decimal(18, 4)
+  grandTotalAmount   Decimal           @default(0) @db.Decimal(18, 4)
+  notes              String?           @db.Text
+  submittedById      String?           @db.Uuid
+  submittedAt        DateTime?
+  approvedById       String?           @db.Uuid
+  approvedAt         DateTime?
+  rejectionReason    String?           @db.Text
+  createdById        String            @db.Uuid
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  estimate    CostEstimate   @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  createdBy   User           @relation("CostVersionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  submittedBy User?          @relation("CostVersionSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  approvedBy  User?          @relation("CostVersionApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  lineItems   CostLineItem[]
+
+  @@unique([estimateId, versionNumber])
+  @@index([estimateId, status])
+  @@index([status, createdAt])
+}
+
+model CostLineItem {
+  id          String     @id @default(uuid()) @db.Uuid
+  versionId   String     @db.Uuid
+  categoryId  String     @db.Uuid
+  description String     @db.VarChar(300)
+  quantity    Decimal    @db.Decimal(18, 4)
+  unit        String     @db.VarChar(40)
+  unitPrice   Decimal    @db.Decimal(18, 4)
+  lineTotal   Decimal    @db.Decimal(18, 4)
+  vendorName  String?    @db.VarChar(180)
+  costStatus  CostStatus @default(ESTIMATED)
+  remarks     String?    @db.Text
+  enteredById String     @db.Uuid
+  updatedById String?    @db.Uuid
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  version   CostEstimateVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  category  CostCategory        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  enteredBy User                @relation("CostItemCreator", fields: [enteredById], references: [id], onDelete: Restrict)
+  updatedBy User?               @relation("CostItemUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([versionId, categoryId])
+}
+
+// ============================================================================
+// NEGOTIATION TRACKING
+// ============================================================================
+
+model NegotiationThread {
+  id               String               @id @default(uuid()) @db.Uuid
+  surveyId         String               @db.Uuid
+  title            String               @db.VarChar(200)
+  counterpartyName String?              @db.VarChar(200)
+  currentStage     NegotiationStage     @default(NOT_STARTED)
+  confidentiality  ConfidentialityLevel @default(CONFIDENTIAL)
+  createdById      String               @db.Uuid
+  deletedAt        DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  survey    Survey             @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  createdBy User               @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  entries   NegotiationEntry[]
+
+  @@index([surveyId, currentStage, deletedAt])
+}
+
+model NegotiationEntry {
+  id                 String               @id @default(uuid()) @db.Uuid
+  threadId           String               @db.Uuid
+  subject            String               @db.VarChar(200)
+  description        String               @db.Text
+  stage              NegotiationStage
+  commercialDetails  String?              @db.Text
+  proposedAmount     Decimal?             @db.Decimal(18, 4)
+  counterOfferAmount Decimal?             @db.Decimal(18, 4)
+  currency           String               @default("USD") @db.VarChar(10)
+  nextAction         String?              @db.Text
+  followUpDate       DateTime?
+  confidentiality    ConfidentialityLevel @default(CONFIDENTIAL)
+  createdById        String               @db.Uuid
+  lastUpdatedById    String?              @db.Uuid
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  thread        NegotiationThread          @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  createdBy     User                       @relation("NegotiationEntryCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  lastUpdatedBy User?                      @relation("NegotiationEntryUpdater", fields: [lastUpdatedById], references: [id], onDelete: SetNull)
+  revisions     NegotiationEntryRevision[]
+  replies       NegotiationReply[]
+
+  @@index([threadId, createdAt])
+  @@index([followUpDate, stage])
+}
+
+model NegotiationEntryRevision {
+  id             String   @id @default(uuid()) @db.Uuid
+  entryId        String   @db.Uuid
+  revisionNumber Int
+  snapshot       Json
+  editedById     String   @db.Uuid
+  editReason     String?  @db.VarChar(300)
+  createdAt      DateTime @default(now())
+
+  entry    NegotiationEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  editedBy User             @relation(fields: [editedById], references: [id], onDelete: Restrict)
+
+  @@unique([entryId, revisionNumber])
+}
+
+model NegotiationReply {
+  id              String               @id @default(uuid()) @db.Uuid
+  entryId         String               @db.Uuid
+  parentReplyId   String?              @db.Uuid
+  body            String               @db.Text
+  confidentiality ConfidentialityLevel @default(CONFIDENTIAL)
+  authorId        String               @db.Uuid
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  entry       NegotiationEntry   @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  author      User               @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  parentReply NegotiationReply?  @relation("NegotiationReplyTree", fields: [parentReplyId], references: [id], onDelete: SetNull)
+  replies     NegotiationReply[] @relation("NegotiationReplyTree")
+
+  @@index([entryId, createdAt])
+}
+
+// ============================================================================
+// MILESTONES & TASK MANAGEMENT
+// ============================================================================
+
+model ProjectMilestone {
+  id            String          @id @default(uuid()) @db.Uuid
+  surveyId      String          @db.Uuid
+  title         String          @db.VarChar(200)
+  description   String?         @db.Text
+  category      String          @db.VarChar(64)
+  startDate     DateTime
+  dueDate       DateTime
+  completedAt   DateTime?
+  assignedToId  String?         @db.Uuid
+  relatedTaskId String?         @db.Uuid
+  status        MilestoneStatus @default(NOT_STARTED)
+  priority      PriorityLevel   @default(MEDIUM)
+  createdById   String          @db.Uuid
+  deletedAt     DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  survey      Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  assignedTo  User?  @relation("MilestoneAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  relatedTask Task?  @relation(fields: [relatedTaskId], references: [id], onDelete: SetNull)
+  createdBy   User   @relation("MilestoneCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([surveyId, dueDate, status])
+  @@index([assignedToId, status])
+}
+
+model Task {
+  id              String               @id @default(uuid()) @db.Uuid
+  referenceNo     String               @unique @db.VarChar(32)
+  title           String               @db.VarChar(200)
+  description     String?              @db.Text
+  surveyId        String?              @db.Uuid
+  createdById     String               @db.Uuid
+  priority        PriorityLevel        @default(MEDIUM)
+  startDate       DateTime?
+  dueDate         DateTime?
+  status          TaskStatus           @default(OPEN)
+  estimatedHours  Decimal?             @db.Decimal(8, 2)
+  actualHours     Decimal?             @db.Decimal(8, 2)
+  completedAt     DateTime?
+  reviewedById    String?              @db.Uuid
+  reviewedAt      DateTime?
+  reopenReason    String?              @db.Text
+  confidentiality ConfidentialityLevel @default(INTERNAL)
+  archivedAt      DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  survey      Survey?            @relation(fields: [surveyId], references: [id], onDelete: SetNull)
+  createdBy   User               @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy  User?              @relation("TaskReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  assignments TaskAssignment[]
+  updates     TaskUpdate[]
+  comments    TaskComment[]
+  milestones  ProjectMilestone[]
+
+  @@index([status, dueDate, archivedAt])
+  @@index([surveyId, status])
+  @@index([priority, dueDate])
+  @@index([createdById])
+}
+
+model TaskAssignment {
+  id           String   @id @default(uuid()) @db.Uuid
+  taskId       String   @db.Uuid
+  userId       String   @db.Uuid
+  isPrimary    Boolean  @default(true)
+  assignedById String   @db.Uuid
+  assignedAt   DateTime @default(now())
+
+  task       Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user       User @relation("TaskAssignee", fields: [userId], references: [id], onDelete: Cascade)
+  assignedBy User @relation("TaskAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@unique([taskId, userId])
+  @@index([userId, taskId])
+}
+
+model TaskUpdate {
+  id              String      @id @default(uuid()) @db.Uuid
+  taskId          String      @db.Uuid
+  authorId        String      @db.Uuid
+  previousStatus  TaskStatus?
+  newStatus       TaskStatus?
+  progressPercent Int?
+  summary         String      @db.Text
+  createdAt       DateTime    @default(now())
+
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([taskId, createdAt])
+}
+
+model TaskComment {
+  id                     String               @id @default(uuid()) @db.Uuid
+  taskId                 String               @db.Uuid
+  parentCommentId        String?              @db.Uuid
+  authorId               String               @db.Uuid
+  body                   String               @db.Text
+  isClarificationRequest Boolean              @default(false)
+  confidentiality        ConfidentialityLevel @default(INTERNAL)
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+
+  task          Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author        User          @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  parentComment TaskComment?  @relation("TaskCommentTree", fields: [parentCommentId], references: [id], onDelete: SetNull)
+  replies       TaskComment[] @relation("TaskCommentTree")
+
+  @@index([taskId, createdAt])
+}
+
+// ============================================================================
+// NOTIFICATIONS, AUDIT LOGS & WEEKLY REPORTS
+// ============================================================================
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  recipientId String    @db.Uuid
+  type        String    @db.VarChar(64)
+  title       String    @db.VarChar(200)
+  message     String    @db.Text
+  entityType  String?   @db.VarChar(64)
+  entityId    String?   @db.Uuid
+  actionUrl   String?   @db.VarChar(500)
+  isRead      Boolean   @default(false)
+  readAt      DateTime?
+  dedupeKey   String?   @unique @db.VarChar(200)
+  createdAt   DateTime  @default(now())
+
+  recipient    User                      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  deliveryLogs NotificationDeliveryLog[]
+
+  @@index([recipientId, isRead, createdAt(sort: Desc)])
+}
+
+model NotificationPreference {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @unique @db.Uuid
+  inAppEnabled     Boolean  @default(true)
+  emailEnabled     Boolean  @default(true)
+  dueSoonDaysBefore Int     @default(2)
+  staleTaskDays    Int      @default(5)
+  digestEnabled    Boolean  @default(true)
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model NotificationDeliveryLog {
+  id                String                     @id @default(uuid()) @db.Uuid
+  notificationId    String?                    @db.Uuid
+  recipientId       String                     @db.Uuid
+  channel           NotificationChannel
+  status            NotificationDeliveryStatus @default(PENDING)
+  providerMessageId String?                    @db.VarChar(200)
+  attemptCount      Int                        @default(0)
+  lastError         String?                    @db.Text
+  nextRetryAt       DateTime?
+  dedupeKey         String                     @unique @db.VarChar(200)
+  sentAt            DateTime?
+  createdAt         DateTime                   @default(now())
+
+  notification Notification? @relation(fields: [notificationId], references: [id], onDelete: SetNull)
+  recipient    User          @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextRetryAt])
+}
+
+model ActivityLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String?  @db.Uuid
+  action        String   @db.VarChar(100)
+  entityType    String   @db.VarChar(64)
+  entityId      String?  @db.VarChar(128)
+  ipAddress     String?  @db.VarChar(64)
+  userAgent     String?  @db.VarChar(512)
+  metadata      Json?
+  previousValue Json?
+  newValue      Json?
+  createdAt     DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
+}
+
+model WeeklyReport {
+  id                 String               @id @default(uuid()) @db.Uuid
+  referenceNo        String               @unique @db.VarChar(32)
+  title              String               @db.VarChar(200)
+  periodStart        DateTime
+  periodEnd          DateTime
+  generatedById      String               @db.Uuid
+  isScheduled        Boolean              @default(false)
+  maxConfidentiality ConfidentialityLevel @default(INTERNAL)
+  summaryPayload     Json
+  createdAt          DateTime             @default(now())
+
+  generatedBy User                      @relation(fields: [generatedById], references: [id], onDelete: Restrict)
+  exports     ReportGenerationHistory[]
+
+  @@index([periodStart, periodEnd])
+}
+
+model ReportGenerationHistory {
+  id            String       @id @default(uuid()) @db.Uuid
+  reportId      String       @db.Uuid
+  requestedById String       @db.Uuid
+  format        ExportFormat
+  storageKey    String?      @db.VarChar(512)
+  status        String       @default("COMPLETED") @db.VarChar(32)
+  createdAt     DateTime     @default(now())
+
+  report      WeeklyReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  requestedBy User         @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+
+  @@index([reportId, createdAt(sort: Desc)])
+}

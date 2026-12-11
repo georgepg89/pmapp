@@ -1,0 +1,106 @@
+"use server";
+
+import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireSession } from "@/lib/auth/session";
+import {
+  ActionResult,
+  actionSuccess,
+  mapErrorToActionResult,
+} from "@/lib/actions/result";
+import {
+  addTaskCommentSchema,
+  createTaskSchema,
+  postTaskUpdateSchema,
+  reopenTaskSchema,
+} from "@/modules/tasks/schemas";
+import {
+  addTaskComment,
+  archiveTask,
+  createTask,
+  postTaskUpdate,
+  reopenCompletedTask,
+} from "@/modules/tasks/service";
+
+async function getMeta() {
+  const hdrs = await headers();
+  const forwarded = hdrs.get("x-forwarded-for");
+  return {
+    ipAddress: forwarded ? forwarded.split(",")[0]?.trim() : hdrs.get("x-real-ip"),
+    userAgent: hdrs.get("user-agent"),
+  };
+}
+
+export async function createTaskAction(
+  raw: unknown
+): Promise<ActionResult<{ id: string; referenceNo: string }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = createTaskSchema.parse(raw);
+    const created = await createTask(actor, parsed, await getMeta());
+    revalidatePath("/tasks");
+    if (parsed.surveyId) revalidatePath(`/surveys/${parsed.surveyId}`);
+    return actionSuccess({ id: created.id, referenceNo: created.referenceNo });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function postTaskUpdateAction(
+  raw: unknown
+): Promise<ActionResult<{ updated: true }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = postTaskUpdateSchema.parse(raw);
+    await postTaskUpdate(actor, parsed, await getMeta());
+    revalidatePath("/tasks");
+    revalidatePath(`/tasks/${parsed.taskId}`);
+    return actionSuccess({ updated: true });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function addTaskCommentAction(
+  raw: unknown
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = addTaskCommentSchema.parse(raw);
+    const comment = await addTaskComment(actor, parsed, await getMeta());
+    revalidatePath(`/tasks/${parsed.taskId}`);
+    return actionSuccess({ id: comment.id });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function reopenTaskAction(
+  raw: unknown
+): Promise<ActionResult<{ reopened: true }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = reopenTaskSchema.parse(raw);
+    await reopenCompletedTask(actor, parsed.taskId, parsed.reason, await getMeta());
+    revalidatePath("/tasks");
+    revalidatePath(`/tasks/${parsed.taskId}`);
+    return actionSuccess({ reopened: true });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function archiveTaskAction(
+  taskId: string
+): Promise<ActionResult<{ archived: true }>> {
+  try {
+    const actor = await requireSession();
+    const id = z.string().uuid().parse(taskId);
+    await archiveTask(actor, id, await getMeta());
+    revalidatePath("/tasks");
+    return actionSuccess({ archived: true });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}

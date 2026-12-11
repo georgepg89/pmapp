@@ -1,0 +1,165 @@
+import Link from "next/link";
+import { requireSession } from "@/lib/auth/session";
+import { getRoleAwareDashboardData } from "@/modules/dashboard/service";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { DashboardCharts } from "./dashboard-charts";
+
+export default async function DashboardHomePage() {
+  const actor = await requireSession();
+  const data = await getRoleAwareDashboardData(actor);
+
+  const personaLabel: Record<typeof data.persona, string> = {
+    ADMIN: "Administrator Control Dashboard",
+    PROJECT_MANAGER: "Project Manager Operations Dashboard",
+    MANAGEMENT: "Executive Management Overview",
+    TEAM_MEMBER: "My Workspace & Task Dashboard",
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {personaLabel[data.persona]}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Welcome back, {actor.fullName} ({actor.loginId}). All metrics reflect your exact RBAC & confidentiality scope.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {actor.roles.map((r) => (
+            <Badge key={r}>{r}</Badge>
+          ))}
+        </div>
+      </div>
+
+      {/* Role-Aware KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {data.persona === "TEAM_MEMBER" ? (
+          <>
+            <KpiCard label="My Assigned Tasks" value={data.kpis.myTasks} href="/tasks" />
+            <KpiCard label="Tasks Due Today" value={data.kpis.dueTodayTasks} href="/tasks" />
+            <KpiCard
+              label="Overdue Tasks"
+              value={data.kpis.overdueTasks}
+              href="/tasks"
+              highlight={data.kpis.overdueTasks > 0}
+            />
+            <KpiCard
+              label="Upcoming (7 Days)"
+              value={data.kpis.upcomingDeadlines}
+              href="/timeline"
+            />
+          </>
+        ) : (
+          <>
+            <KpiCard
+              label="Total / Active Surveys"
+              value={`${data.kpis.totalSurveys} / ${data.kpis.activeSurveys}`}
+              href="/surveys"
+            />
+            <KpiCard
+              label="Total / Overdue Tasks"
+              value={`${data.kpis.totalTasks} / ${data.kpis.overdueTasks}`}
+              href="/tasks"
+              highlight={data.kpis.overdueTasks > 0}
+            />
+            <KpiCard
+              label="Pending Cost Approvals"
+              value={data.kpis.pendingCostApprovals}
+              href="/costs"
+              highlight={data.kpis.pendingCostApprovals > 0}
+            />
+            <KpiCard
+              label="Delayed Milestones"
+              value={data.kpis.delayedMilestones}
+              href="/timeline"
+              highlight={data.kpis.delayedMilestones > 0}
+            />
+          </>
+        )}
+      </div>
+
+      {/* Cost Totals by Currency */}
+      {data.costByCurrency.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Authorized Cost Overview</CardTitle>
+            <CardDescription>Latest estimate totals grouped by currency</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-4">
+            {data.costByCurrency.map((row) => (
+              <div key={row.currency} className="rounded-md border border-border bg-muted/30 px-4 py-2.5">
+                <div className="text-xs text-muted-foreground">{row.currency}</div>
+                <div className="text-lg font-bold text-primary">{row.total}</div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Recharts Visualizations */}
+      <DashboardCharts
+        surveyChartData={data.surveyChartData}
+        taskChartData={data.taskChartData}
+      />
+
+      {/* Recent Audit Activity (Admin / Management) */}
+      {data.recentActivities.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle>Recent Team Activity</CardTitle>
+              <CardDescription>Latest centralized audit entries</CardDescription>
+            </div>
+            <Link href="/admin/audit" className="text-xs font-medium text-primary hover:underline">
+              View full log →
+            </Link>
+          </CardHeader>
+          <CardContent className="divide-y divide-border text-xs">
+            {data.recentActivities.map((ev) => (
+              <div key={ev.id} className="flex items-center justify-between py-2">
+                <div>
+                  <Badge variant="outline">{ev.action}</Badge>{" "}
+                  <span className="ml-2 text-muted-foreground">
+                    {ev.actorName} • {ev.entityType}
+                  </span>
+                </div>
+                <span className="font-mono text-muted-foreground">
+                  {ev.createdAt.slice(0, 16).replace("T", " ")}
+                </span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function KpiCard({
+  label,
+  value,
+  href,
+  highlight = false,
+}: {
+  label: string;
+  value: string | number;
+  href: string;
+  highlight?: boolean;
+}) {
+  return (
+    <Link href={href}>
+      <Card className="transition-colors hover:border-primary/50">
+        <CardHeader className="pb-2">
+          <CardDescription>{label}</CardDescription>
+          <CardTitle className={`text-2xl ${highlight ? "text-destructive" : ""}`}>
+            {value}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="text-xs text-primary">Open workspace →</CardContent>
+      </Card>
+    </Link>
+  );
+}

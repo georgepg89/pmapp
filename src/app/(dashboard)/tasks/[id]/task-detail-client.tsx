@@ -1,0 +1,302 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, RotateCcw } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  addTaskCommentAction,
+  postTaskUpdateAction,
+  reopenTaskAction,
+} from "@/modules/tasks/actions";
+
+export function TaskDetailClient({
+  task,
+  permissions,
+}: {
+  task: {
+    id: string;
+    referenceNo: string;
+    title: string;
+    description: string | null;
+    status: string;
+    priority: string;
+    dueDate: string | null;
+    confidentiality: string;
+    reopenReason: string | null;
+    survey: { id: string; referenceNo: string; title: string } | null;
+    assignees: Array<{ id: string; fullName: string }>;
+    updates: Array<{
+      id: string;
+      authorName: string;
+      previousStatus: string | null;
+      newStatus: string | null;
+      progressPercent: number | null;
+      summary: string;
+      createdAt: string;
+    }>;
+    comments: Array<{
+      id: string;
+      authorName: string;
+      body: string;
+      isClarificationRequest: boolean;
+      createdAt: string;
+    }>;
+  };
+  permissions: string[];
+}) {
+  const router = useRouter();
+  const permSet = React.useMemo(() => new Set(permissions), [permissions]);
+
+  const [newStatus, setNewStatus] = React.useState(task.status);
+  const [progressPercent, setProgressPercent] = React.useState("");
+  const [summary, setSummary] = React.useState("");
+  const [commentBody, setCommentBody] = React.useState("");
+  const [isClarification, setIsClarification] = React.useState(false);
+  const [reopenReason, setReopenReason] = React.useState("");
+  const [feedback, setFeedback] = React.useState<{ type: "ok" | "err"; text: string } | null>(
+    null
+  );
+
+  async function handleUpdate(e: React.FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    const res = await postTaskUpdateAction({
+      taskId: task.id,
+      newStatus,
+      progressPercent: progressPercent ? Number(progressPercent) : null,
+      summary,
+    });
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+    setSummary("");
+    setFeedback({ type: "ok", text: "Progress update recorded." });
+    router.refresh();
+  }
+
+  async function handleComment(e: React.FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    const res = await addTaskCommentAction({
+      taskId: task.id,
+      body: commentBody,
+      isClarificationRequest: isClarification,
+      confidentiality: task.confidentiality,
+    });
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+    setCommentBody("");
+    setIsClarification(false);
+    router.refresh();
+  }
+
+  async function handleReopen(e: React.FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    const res = await reopenTaskAction({ taskId: task.id, reason: reopenReason });
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+    setReopenReason("");
+    setFeedback({ type: "ok", text: "Task reopened with audit reason." });
+    router.refresh();
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <Link
+            href="/tasks"
+            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to Tasks
+          </Link>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            <span className="font-mono text-base text-primary">{task.referenceNo}</span>{" "}
+            {task.title}
+          </h1>
+          {task.survey && (
+            <p className="text-xs text-muted-foreground">
+              Linked Survey:{" "}
+              <Link href={`/surveys/${task.survey.id}`} className="text-primary hover:underline">
+                {task.survey.referenceNo} — {task.survey.title}
+              </Link>
+            </p>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <Badge variant={task.status === "COMPLETED" ? "success" : "outline"}>
+            {task.status}
+          </Badge>
+          <Badge variant="secondary">{task.priority}</Badge>
+          <Badge variant="outline">{task.confidentiality}</Badge>
+        </div>
+      </div>
+
+      {feedback && (
+        <div
+          className={`rounded-md border p-3 text-sm ${
+            feedback.type === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-700"
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Task Progress & Status</CardTitle>
+            <CardDescription>
+              {task.description ?? "No description provided."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="text-xs text-muted-foreground">
+              Assignees: {task.assignees.map((a) => a.fullName).join(", ") || "None"} • Due:{" "}
+              {task.dueDate ? task.dueDate.slice(0, 10) : "Unscheduled"}
+            </div>
+
+            {task.status === "COMPLETED" && permSet.has("task:reopen") ? (
+              <form onSubmit={handleReopen} className="space-y-2 border-t pt-3">
+                <p className="text-xs font-medium text-amber-800">
+                  This task is completed. Reopening requires a documented reason.
+                </p>
+                <div className="flex gap-2">
+                  <Input
+                    required
+                    placeholder="Reason for reopening..."
+                    value={reopenReason}
+                    onChange={(e) => setReopenReason(e.target.value)}
+                  />
+                  <Button type="submit" size="sm" variant="outline">
+                    <RotateCcw className="h-3.5 w-3.5" /> Reopen
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              task.status !== "COMPLETED" &&
+              permSet.has("task:update_progress") && (
+                <form onSubmit={handleUpdate} className="space-y-3 border-t pt-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      className="h-9 rounded-md border border-input bg-card px-2 text-xs"
+                      value={newStatus}
+                      onChange={(e) => setNewStatus(e.target.value)}
+                    >
+                      <option value="OPEN">Open</option>
+                      <option value="ASSIGNED">Assigned</option>
+                      <option value="IN_PROGRESS">In Progress</option>
+                      <option value="AWAITING_RESPONSE">Awaiting Response</option>
+                      <option value="UNDER_REVIEW">Under Review</option>
+                      {permSet.has("task:review_complete") && (
+                        <option value="COMPLETED">Completed (Reviewed)</option>
+                      )}
+                      <option value="CANCELLED">Cancelled</option>
+                    </select>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={100}
+                      placeholder="Progress %"
+                      value={progressPercent}
+                      onChange={(e) => setProgressPercent(e.target.value)}
+                    />
+                  </div>
+                  <Input
+                    required
+                    placeholder="Progress update summary *"
+                    value={summary}
+                    onChange={(e) => setSummary(e.target.value)}
+                  />
+                  <Button type="submit" size="sm">
+                    Post Progress Update
+                  </Button>
+                </form>
+              )
+            )}
+
+            <div className="space-y-2 border-t pt-3 text-xs">
+              <div className="font-semibold uppercase text-muted-foreground">Update Log</div>
+              {task.updates.map((u) => (
+                <div key={u.id} className="rounded-md bg-muted/40 p-2.5">
+                  <div className="font-medium">
+                    {u.authorName}{" "}
+                    {u.newStatus && u.newStatus !== u.previousStatus
+                      ? `(${u.previousStatus} → ${u.newStatus})`
+                      : ""}
+                    {u.progressPercent != null ? ` • ${u.progressPercent}%` : ""}
+                  </div>
+                  <div className="mt-0.5 text-foreground">{u.summary}</div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Task Discussions & Clarifications</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {permSet.has("task:update_progress") && (
+              <form onSubmit={handleComment} className="space-y-2">
+                <textarea
+                  required
+                  rows={2}
+                  className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm"
+                  placeholder="Add comment or request clarification..."
+                  value={commentBody}
+                  onChange={(e) => setCommentBody(e.target.value)}
+                />
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-1.5 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={isClarification}
+                      onChange={(e) => setIsClarification(e.target.checked)}
+                    />
+                    Flag as clarification request
+                  </label>
+                  <Button type="submit" size="sm">
+                    Post Comment
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <div className="space-y-2 border-t pt-3 text-xs">
+              {task.comments.length === 0 ? (
+                <p className="text-muted-foreground">No discussion messages yet.</p>
+              ) : (
+                task.comments.map((c) => (
+                  <div key={c.id} className="rounded-md border border-border p-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium">{c.authorName}</span>
+                      {c.isClarificationRequest && (
+                        <Badge variant="warning">Clarification Request</Badge>
+                      )}
+                    </div>
+                    <p className="mt-1 text-sm">{c.body}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

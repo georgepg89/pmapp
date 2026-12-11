@@ -1,0 +1,44 @@
+import { redirect } from "next/navigation";
+import { requireSession } from "@/lib/auth/session";
+import { hasPermission } from "@/lib/authz/permissions";
+import { prisma } from "@/lib/db/prisma";
+import { listSurveys } from "@/modules/surveys/service";
+import { SurveysListClient } from "./surveys-list-client";
+
+export default async function SurveysPage() {
+  const actor = await requireSession();
+  if (!hasPermission(actor, "survey:view")) {
+    redirect("/");
+  }
+
+  const [surveys, teamMembers] = await Promise.all([
+    listSurveys(actor),
+    prisma.user.findMany({
+      where: { isActive: true },
+      orderBy: { fullName: "asc" },
+      select: { id: true, fullName: true, loginId: true },
+    }),
+  ]);
+
+  return (
+    <SurveysListClient
+      canCreate={hasPermission(actor, "survey:create")}
+      teamMembers={teamMembers}
+      surveys={surveys.map((s) => ({
+        id: s.id,
+        referenceNo: s.referenceNo,
+        title: s.title,
+        locationName: s.locationName,
+        city: s.city,
+        country: s.country,
+        surveyDate: s.surveyDate.toISOString(),
+        status: s.status,
+        priority: s.priority,
+        confidentiality: s.confidentiality,
+        ownerName: s.owner.fullName,
+        checklistCount: s._count.checklistResponses,
+        taskCount: s._count.tasks,
+      }))}
+    />
+  );
+}

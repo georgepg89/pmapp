@@ -1,0 +1,169 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db/prisma";
+import type { AuthenticatedActor } from "@/lib/auth/session";
+import {
+  buildSurveyScopeWhere,
+  buildTaskScopeWhere,
+  getGrantedConfidentialEntityIds,
+  hasPermission,
+  hasRole,
+} from "@/lib/authz/permissions";
+
+export type DashboardPersona = "ADMIN" | "PROJECT_MANAGER" | "MANAGEMENT" | "TEAM_MEMBER";
+
+export function resolveDashboardPersona(actor: AuthenticatedActor): DashboardPersona {
+  if (hasRole(actor, "SUPER_ADMIN") || hasRole(actor, "ADMIN")) return "ADMIN";
+  if (hasRole(actor, "MANAGEMENT_VIEWER")) return "MANAGEMENT";
+  if (hasRole(actor, "PROJECT_MANAGER")) return "PROJECT_MANAGER";
+  return "TEAM_MEMBER";
+}
+
+export async function getRoleAwareDashboardData(actor: AuthenticatedActor) {
+  const persona = resolveDashboardPersona(actor);
+  const now = new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+  const startOfToday = new Date(`${todayIso}T00:00:00.000Z`);
+  const endOfToday = new Date(`${todayIso}T23:59:59.999Z`);
+  const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+  const [grantedSurveyIds, grantedTaskIds] = await Promise.all([
+    getGrantedConfidentialEntityIds(actor, "SURVEY"),
+    getGrantedConfidentialEntityIds(actor, "TASK"),
+  ]);
+
+  const surveyScope = buildSurveyScopeWhere(actor, grantedSurveyIds);
+  const taskScope = buildTaskScopeWhere(actor, grantedTaskIds);
+
+  const [surveys, tasks, milestones, pendingCostVersions, recentLogs] = await Promise.all([
+    hasPermission(actor, "survey:view")
+      ? prisma.survey.findMany({
+          where: surveyScope,
+          select: {
+            id: true,
+            referenceNo: true,
+            title: true,
+            status: true,
+            priority: true,
+            costEstimates: {
+              where: { deletedAt: null },
+              select: {
+                currency: true,
+                versions: {
+                  orderBy: { versionNumber: "desc" },
+                  take: 1,
+                  select: { grandTotalAmount: true, status: true },
+                },
+              },
+            },
+          },
+        })
+      : Promise.resolve([]),
+    hasPermission(actor, "task:view")
+      ? prisma.task.findMany({
+          where: taskScope,
+          select: {
+            id: true,
+            referenceNo: true,
+            title: true,
+            status: true,
+            priority: true,
+            dueDate: true,
+            assignments: { select: { userId: true } },
+          },
+        })
+      : Promise.resolve([]),
+    hasPermission(actor, "survey:view")
+      ? prisma.projectMilestone.findMany({
+          where: { deletedAt: null, survey: surveyScope },
+          select: { id: true, title: true, status: true, dueDate: true },
+        })
+      : Promise.resolve([]),
+    hasPermission(actor, "cost:view")
+      ? prisma.costEstimateVersion.count({
+          where: { status: "SUBMITTED", estimate: { deletedAt: null, survey: surveyScope } },
+        })
+      : Promise.resolve(0),
+    hasPermission(actor, "audit:view")
+      ? prisma.activityLog.findMany({
+          take: 10,
+          orderBy: { createdAt: "desc" },
+          include: { user: { select: { fullName: true, loginId: true } } },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const surveyStatusCounts = new Map<string, number>();
+  const currencyTotals = new Map<string, Prisma.Decimal>();
+
+  for (const s of surveys) {
+    surveyStatusCounts.set(s.status, (surveyStatusCounts.get(s.status) ?? 0) + 1);
+    for (const est of s.costEstimates) {
+      const latest = est.versions[0];
+      if (!latest) continue;
+      const prev = currencyTotals.get(est.currency) ?? new Prisma.Decimal(0);
+      currencyTotals.set(est.currency, prev.plus(latest.grandTotalAmount));
+    }
+  }
+
+  const taskStatusCounts = new Map<string, number>();
+  let overdueTasks = 0;
+  let dueTodayTasks = 0;
+  let upcomingDeadlines = 0;
+  let myTasks = 0;
+
+  for (const t of tasks) {
+    taskStatusCounts.set(t.status, (taskStatusCounts.get(t.status) ?? 0) + 1);
+    const isAssignedToMe = t.assignments.some((a) => a.userId === actor.userId);
+    if (isAssignedToMe) myTasks += 1;
+
+    const isOpen = t.status !== "COMPLETED" && t.status !== "CANCELLED";
+    if (isOpen && t.dueDate) {
+      if (t.dueDate < startOfToday) overdueTasks += 1;
+      else if (t.dueDate >= startOfToday && t.dueDate <= endOfToday) dueTodayTasks += 1;
+      else if (t.dueDate <= nextWeek) upcomingDeadlines += 1;
+    }
+  }
+
+  const delayedMilestones = milestones.filter(
+    (m) => m.status === "DELAYED" || (m.status !== "COMPLETED" && m.dueDate < startOfToday)
+  ).length;
+
+  return {
+    persona,
+    kpis: {
+      totalSurveys: surveys.length,
+      activeSurveys: surveys.filter(
+        (s) => !["COMPLETED", "ARCHIVED"].includes(s.status)
+      ).length,
+      pendingSurveys: surveys.filter((s) =>
+        ["DRAFT", "PLANNED", "UNDER_REVIEW"].includes(s.status)
+      ).length,
+      totalTasks: tasks.length,
+      myTasks,
+      overdueTasks,
+      dueTodayTasks,
+      upcomingDeadlines,
+      delayedMilestones,
+      pendingCostApprovals: pendingCostVersions,
+    },
+    costByCurrency: Array.from(currencyTotals.entries()).map(([currency, total]) => ({
+      currency,
+      total: total.toFixed(2),
+    })),
+    surveyChartData: Array.from(surveyStatusCounts.entries()).map(([status, count]) => ({
+      name: status.replace(/_/g, " "),
+      count,
+    })),
+    taskChartData: Array.from(taskStatusCounts.entries()).map(([status, count]) => ({
+      name: status.replace(/_/g, " "),
+      count,
+    })),
+    recentActivities: recentLogs.map((l) => ({
+      id: l.id,
+      action: l.action,
+      entityType: l.entityType,
+      actorName: l.user ? `${l.user.fullName} (${l.user.loginId})` : "System",
+      createdAt: l.createdAt.toISOString(),
+    })),
+  };
+}
