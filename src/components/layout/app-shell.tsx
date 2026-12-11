@@ -103,9 +103,9 @@ export function AppShell({
       <div className="flex h-14 items-center justify-between border-b border-slate-800 px-4">
         <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-600 text-xs font-bold text-white">
-            SO
+            PK
           </div>
-          <span>SiteOps Platform</span>
+          <span>Project Kochi</span>
         </Link>
         <button
           type="button"

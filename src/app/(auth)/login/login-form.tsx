@@ -64,7 +64,7 @@ export function LoginForm() {
         </div>
         <CardTitle className="text-xl">Internal Team Sign In</CardTitle>
         <CardDescription>
-          Enter your administrator-issued User ID and password to access SiteOps.
+          Enter your administrator-issued User ID and password to access Project Kochi.
         </CardDescription>
       </CardHeader>
       <CardContent>

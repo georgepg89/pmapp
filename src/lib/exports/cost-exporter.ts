@@ -44,7 +44,7 @@ export async function renderCostBreakdownXlsx(
   workbook.created = new Date();
 
   const sheet = workbook.addWorksheet("Cost Breakdown");
-  sheet.addRow(["SiteOps Cost Estimation Breakdown"]);
+  sheet.addRow(["Project Kochi Cost Estimation Breakdown"]);
   sheet.addRow(["Survey", `${data.surveyReferenceNo} - ${data.surveyTitle}`]);
   sheet.addRow(["Estimate", `${data.estimateTitle} (v${data.versionNumber} - ${data.status})`]);
   sheet.addRow(["Currency", data.currency]);

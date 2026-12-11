@@ -355,7 +355,7 @@ export async function generateWeeklyReport(
     const payload: WeeklyReportPayload = {
       referenceNo,
       title: reportTitle,
-      companyName: process.env.APP_NAME || "SiteOps Enterprise Platform",
+      companyName: process.env.APP_NAME || "Project Kochi",
       periodStart: params.periodStart.toISOString().slice(0, 10),
       periodEnd: params.periodEnd.toISOString().slice(0, 10),
       generatedAt: now.toISOString(),

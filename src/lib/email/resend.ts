@@ -28,9 +28,9 @@ export function buildSafeEmailContent(input: EmailDispatchPayload): {
 
   if (isRestricted) {
     return {
-      subject: "[SiteOps] Confidential Action or Update Requires Your Attention",
+      subject: "[Project Kochi] Confidential Action or Update Requires Your Attention",
       text: [
-        "You have a new notification related to a confidential record in SiteOps.",
+        "You have a new notification related to a confidential record in Project Kochi.",
         "For security reasons, details are omitted from email notifications.",
         "",
         `Sign in to review: ${fullLink}`,
@@ -39,11 +39,11 @@ export function buildSafeEmailContent(input: EmailDispatchPayload): {
   }
 
   return {
-    subject: `[SiteOps] ${input.subject}`,
+    subject: `[Project Kochi] ${input.subject}`,
     text: [
       input.bodyText,
       "",
-      `Open in SiteOps: ${fullLink}`,
+      `Open in Project Kochi: ${fullLink}`,
     ].join("\n"),
   };
 }
@@ -60,7 +60,7 @@ export async function sendTransactionalEmail(
   }
 
   const from =
-    process.env.EMAIL_FROM || "SiteOps Notifications <notifications@company.local>";
+    process.env.EMAIL_FROM || "Project Kochi Notifications <notifications@company.local>";
   const safe = buildSafeEmailContent(input);
 
   try {
