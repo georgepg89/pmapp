@@ -1,5 +1,6 @@
 import { requireSession } from "@/lib/auth/session";
 import { Badge } from "@/components/ui/badge";
+import { formatRoleLabel } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChangePasswordForm } from "./change-password-form";
 
@@ -46,7 +47,7 @@ export default async function ProfilePage() {
               <span className="text-muted-foreground">Assigned Roles</span>
               <div className="flex flex-wrap gap-1">
                 {actor.roles.map((r) => (
-                  <Badge key={r}>{r}</Badge>
+                  <Badge key={r}>{formatRoleLabel(r)}</Badge>
                 ))}
               </div>
             </div>

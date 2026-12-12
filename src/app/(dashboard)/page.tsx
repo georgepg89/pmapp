@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireSession } from "@/lib/auth/session";
 import { getRoleAwareDashboardData } from "@/modules/dashboard/service";
 import { Badge } from "@/components/ui/badge";
+import { formatRoleLabel } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DashboardCharts } from "./dashboard-charts";
 
@@ -29,7 +30,7 @@ export default async function DashboardHomePage() {
         </div>
         <div className="flex flex-wrap gap-1.5">
           {actor.roles.map((r) => (
-            <Badge key={r}>{r}</Badge>
+            <Badge key={r}>{formatRoleLabel(r)}</Badge>
           ))}
         </div>
       </div>

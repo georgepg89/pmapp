@@ -81,7 +81,7 @@ const ROLE_DEFINITIONS: Array<{
 }> = [
   {
     code: "SUPER_ADMIN",
-    name: "Super Administrator",
+    name: "ADMIN",
     description: "Full governance across users, roles, security settings, audit logs, and all business modules.",
     permissionCodes: ALL_CODES,
   },
@@ -322,7 +322,7 @@ async function main() {
 
   const adminLoginId = process.env.BOOTSTRAP_ADMIN_LOGIN_ID || "ADMIN-001";
   const adminEmail = process.env.BOOTSTRAP_ADMIN_EMAIL || "admin@company.local";
-  const adminName = process.env.BOOTSTRAP_ADMIN_NAME || "System Super Administrator";
+  const adminName = process.env.BOOTSTRAP_ADMIN_NAME || "ADMIN";
   const adminPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD;
 
   const existingSuperAdmin = await prisma.userRole.findFirst({
@@ -347,7 +347,7 @@ async function main() {
           loginId: adminLoginId,
           email: adminEmail,
           fullName: adminName,
-          jobTitle: "Super Administrator",
+          jobTitle: "ADMIN",
           department: "Administration",
           passwordHash,
           isActive: true,

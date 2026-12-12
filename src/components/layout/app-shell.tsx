@@ -25,7 +25,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatRoleLabel } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -227,7 +227,7 @@ export function AppShell({
 
           <div className="flex items-center gap-3">
             <Badge variant="outline" className="hidden sm:inline-flex">
-              {user.roles[0] ?? "MEMBER"}
+              {formatRoleLabel(user.roles[0] ?? "MEMBER")}
             </Badge>
 
             <Link

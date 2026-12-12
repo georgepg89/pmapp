@@ -5,6 +5,11 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export function formatRoleLabel(roleCode: string): string {
+  if (roleCode === "SUPER_ADMIN") return "ADMIN";
+  return roleCode.replace(/_/g, " ");
+}
+
 export function formatDateTime(value: Date | string | null | undefined): string {
   if (!value) return "—";
   const date = typeof value === "string" ? new Date(value) : value;

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { formatRoleLabel } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -279,7 +280,7 @@ export function UsersManagementClient({
                     <div className="flex flex-wrap gap-1">
                       {u.roles.map((r) => (
                         <Badge key={r.id} variant="secondary">
-                          {r.code}
+                          {formatRoleLabel(r.code)}
                         </Badge>
                       ))}
                     </div>
