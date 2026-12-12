@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, CopyPlus, Download, Plus, Send, XCircle } from "lucide-react";
+import { CheckCircle2, CopyPlus, Download, Plus, Save, Send, Trash2, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,8 +11,10 @@ import {
   createCostCategoryAction,
   createCostEstimateAction,
   createCostVersionRevisionAction,
+  deleteCostLineItemAction,
   reviewCostVersionAction,
   submitCostVersionAction,
+  updateCostVersionRatesAction,
   upsertCostLineItemAction,
 } from "@/modules/costs/actions";
 
@@ -83,15 +85,32 @@ export function CostsWorkspaceClient({
   const [showNewEst, setShowNewEst] = React.useState(false);
   const [newSurveyId, setNewSurveyId] = React.useState(surveys[0]?.id ?? "");
   const [newTitle, setNewTitle] = React.useState("");
-  const [newCurrency, setNewCurrency] = React.useState("USD");
+  const [newCurrency, setNewCurrency] = React.useState("INR");
+  const [newGstPercent, setNewGstPercent] = React.useState("18");
 
   const [lineCatId, setLineCatId] = React.useState(categories[0]?.id ?? "");
   const [lineDesc, setLineDesc] = React.useState("");
   const [lineQty, setLineQty] = React.useState("1");
-  const [lineUnit, setLineUnit] = React.useState("unit");
-  const [linePrice, setLinePrice] = React.useState("0");
+  const [lineUnit, setLineUnit] = React.useState("lump sum");
+  const [linePrice, setLinePrice] = React.useState("");
   const [lineStatus, setLineStatus] = React.useState("ESTIMATED");
   const [lineVendor, setLineVendor] = React.useState("");
+
+  const [rateGst, setRateGst] = React.useState(activeVersion?.taxPercent ?? "18");
+  const [rateContingency, setRateContingency] = React.useState(
+    activeVersion?.contingencyPercent ?? "0"
+  );
+  const [rateAdditional, setRateAdditional] = React.useState(
+    activeVersion?.additionalCharges ?? "0"
+  );
+
+  React.useEffect(() => {
+    if (activeVersion) {
+      setRateGst(activeVersion.taxPercent);
+      setRateContingency(activeVersion.contingencyPercent);
+      setRateAdditional(activeVersion.additionalCharges);
+    }
+  }, [activeVersion]);
 
   const [newCatCode, setNewCatCode] = React.useState("");
   const [newCatName, setNewCatName] = React.useState("");
@@ -106,6 +125,8 @@ export function CostsWorkspaceClient({
       surveyId: newSurveyId,
       title: newTitle,
       currency: newCurrency,
+      taxPercent: Number(newGstPercent || 0),
+      contingencyPercent: 0,
     });
     if (!res.ok) {
       setFeedback({ type: "err", text: res.error.message });
@@ -203,7 +224,7 @@ export function CostsWorkspaceClient({
             <CardTitle>Create Cost Estimate</CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleCreateEstimate} className="grid gap-3 md:grid-cols-3">
+            <form onSubmit={handleCreateEstimate} className="grid gap-3 md:grid-cols-4">
               <select
                 className="h-9 rounded-md border border-input bg-card px-2 text-sm"
                 value={newSurveyId}
@@ -217,17 +238,26 @@ export function CostsWorkspaceClient({
               </select>
               <Input
                 required
-                placeholder="Estimate Title (e.g. Initial CapEx Estimate)"
+                placeholder="Estimate Title (e.g. Site & Venue Costs)"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
               />
               <Input
                 required
-                placeholder="Currency (USD)"
+                placeholder="Currency (INR / USD)"
                 value={newCurrency}
                 onChange={(e) => setNewCurrency(e.target.value.toUpperCase())}
               />
-              <div className="md:col-span-3">
+              <Input
+                type="number"
+                step="any"
+                min={0}
+                max={100}
+                placeholder="GST %"
+                value={newGstPercent}
+                onChange={(e) => setNewGstPercent(e.target.value)}
+              />
+              <div className="md:col-span-4">
                 <Button type="submit">Create Estimate</Button>
               </div>
             </form>
@@ -358,7 +388,7 @@ export function CostsWorkspaceClient({
                   </div>
                   <div>
                     <div className="text-xs text-muted-foreground">
-                      Tax ({activeVersion.taxPercent}%)
+                      GST / Tax ({activeVersion.taxPercent}%)
                     </div>
                     <div className="font-semibold">
                       {activeEstimate.currency} {activeVersion.taxAmount}
@@ -436,65 +466,101 @@ export function CostsWorkspaceClient({
                 </div>
 
                 {activeVersion.status === "DRAFT" && permSet.has("cost:edit") && (
-                  <form
-                    onSubmit={handleAddLineItem}
-                    className="grid gap-2 border-t border-border pt-4 md:grid-cols-12"
-                  >
-                    <select
-                      className="h-9 rounded-md border border-input bg-card px-2 text-xs md:col-span-3"
-                      value={lineCatId}
-                      onChange={(e) => setLineCatId(e.target.value)}
+                  <>
+                    <form
+                      onSubmit={handleAddLineItem}
+                      className="grid gap-2 border-t border-border pt-4 md:grid-cols-12"
                     >
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                    <Input
-                      required
-                      className="md:col-span-3"
-                      placeholder="Item description *"
-                      value={lineDesc}
-                      onChange={(e) => setLineDesc(e.target.value)}
-                    />
-                    <Input
-                      required
-                      type="number"
-                      step="any"
-                      className="md:col-span-1"
-                      placeholder="Qty"
-                      value={lineQty}
-                      onChange={(e) => setLineQty(e.target.value)}
-                    />
-                    <Input
-                      required
-                      className="md:col-span-1"
-                      placeholder="Unit"
-                      value={lineUnit}
-                      onChange={(e) => setLineUnit(e.target.value)}
-                    />
-                    <Input
-                      required
-                      type="number"
-                      step="any"
-                      className="md:col-span-2"
-                      placeholder="Unit Price"
-                      value={linePrice}
-                      onChange={(e) => setLinePrice(e.target.value)}
-                    />
-                    <select
-                      className="h-9 rounded-md border border-input bg-card px-2 text-xs md:col-span-1"
-                      value={lineStatus}
-                      onChange={(e) => setLineStatus(e.target.value)}
+                      <select
+                        className="h-9 rounded-md border border-input bg-card px-2 text-xs md:col-span-3"
+                        value={lineCatId}
+                        onChange={(e) => setLineCatId(e.target.value)}
+                      >
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      <Input
+                        required
+                        className="md:col-span-3"
+                        placeholder="Item description (e.g. Hall Rent, Bio Toilets) *"
+                        value={lineDesc}
+                        onChange={(e) => setLineDesc(e.target.value)}
+                      />
+                      <Input
+                        required
+                        type="number"
+                        step="any"
+                        className="md:col-span-1"
+                        placeholder="Qty"
+                        value={lineQty}
+                        onChange={(e) => setLineQty(e.target.value)}
+                      />
+                      <Input
+                        required
+                        className="md:col-span-1"
+                        placeholder="Unit"
+                        value={lineUnit}
+                        onChange={(e) => setLineUnit(e.target.value)}
+                      />
+                      <Input
+                        required
+                        type="number"
+                        step="any"
+                        className="md:col-span-2"
+                        placeholder="Unit Price"
+                        value={linePrice}
+                        onChange={(e) => setLinePrice(e.target.value)}
+                      />
+                      <select
+                        className="h-9 rounded-md border border-input bg-card px-2 text-xs md:col-span-1"
+                        value={lineStatus}
+                        onChange={(e) => setLineStatus(e.target.value)}
+                      >
+                        <option value="ESTIMATED">Est.</option>
+                        <option value="CONFIRMED">Conf.</option>
+                      </select>
+                      <Button type="submit" size="sm" className="md:col-span-1">
+                        Add
+                      </Button>
+                    </form>
+
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const res = await updateCostVersionRatesAction({
+                          versionId: activeVersion.id,
+                          taxPercent: Number(rateGst || 0),
+                          contingencyPercent: Number(rateContingency || 0),
+                          additionalCharges: Number(rateAdditional || 0),
+                        });
+                        if (!res.ok) setFeedback({ type: "err", text: res.error.message });
+                        else {
+                          setFeedback({ type: "ok", text: `GST & charges updated. Grand Total: ${res.data.grandTotal}` });
+                          router.refresh();
+                        }
+                      }}
+                      className="flex flex-wrap items-end gap-3 border-t border-border pt-3"
                     >
-                      <option value="ESTIMATED">Est.</option>
-                      <option value="CONFIRMED">Conf.</option>
-                    </select>
-                    <Button type="submit" size="sm" className="md:col-span-1">
-                      Add
-                    </Button>
-                  </form>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-muted-foreground">GST / Tax (%)</label>
+                        <Input type="number" step="any" min={0} max={100} className="h-8 w-28 text-xs" value={rateGst} onChange={(e) => setRateGst(e.target.value)} />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-muted-foreground">Contingency (%)</label>
+                        <Input type="number" step="any" min={0} max={100} className="h-8 w-28 text-xs" value={rateContingency} onChange={(e) => setRateContingency(e.target.value)} />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-muted-foreground">Additional Charges</label>
+                        <Input type="number" step="any" min={0} className="h-8 w-32 text-xs" value={rateAdditional} onChange={(e) => setRateAdditional(e.target.value)} />
+                      </div>
+                      <Button type="submit" size="sm" variant="outline">
+                        <Save className="h-3.5 w-3.5" /> Update GST & Charges
+                      </Button>
+                    </form>
+                  </>
                 )}
 
                 <div className="overflow-x-auto">
@@ -523,6 +589,20 @@ export function CostsWorkspaceClient({
                           </td>
                           <td className="py-2 text-right font-mono font-semibold">
                             {li.lineTotal}
+                            {activeVersion.status === "DRAFT" && permSet.has("cost:edit") && (
+                              <button
+                                type="button"
+                                className="ml-2 inline-flex align-middle text-destructive hover:opacity-75"
+                                title="Remove line item"
+                                onClick={async () => {
+                                  const res = await deleteCostLineItemAction(activeVersion.id, li.id);
+                                  if (!res.ok) setFeedback({ type: "err", text: res.error.message });
+                                  else router.refresh();
+                                }}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}

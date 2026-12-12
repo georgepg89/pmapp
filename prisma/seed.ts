@@ -223,17 +223,21 @@ const ROLE_DEFINITIONS: Array<{
 ];
 
 const DEFAULT_COST_CATEGORIES = [
-  { code: "UTILITIES", name: "Utilities", sortOrder: 1 },
-  { code: "LOGISTICS", name: "Logistics", sortOrder: 2 },
-  { code: "TRANSPORTATION", name: "Transportation", sortOrder: 3 },
-  { code: "INFRASTRUCTURE", name: "Infrastructure", sortOrder: 4 },
-  { code: "EQUIPMENT", name: "Equipment", sortOrder: 5 },
-  { code: "INSTALLATION", name: "Installation", sortOrder: 6 },
-  { code: "MAINTENANCE", name: "Maintenance", sortOrder: 7 },
-  { code: "LABOUR", name: "Labour", sortOrder: 8 },
-  { code: "PERMITS_LICENCES", name: "Permits and Licences", sortOrder: 9 },
-  { code: "ADDITIONAL_COSTS", name: "Additional Costs", sortOrder: 10 },
-  { code: "MISCELLANEOUS", name: "Miscellaneous", sortOrder: 11 },
+  { code: "HALL_RENT", name: "Hall Rent", sortOrder: 1 },
+  { code: "PARKING", name: "Parking", sortOrder: 2 },
+  { code: "AUDIO_VIDEO", name: "Audio / Video", sortOrder: 3 },
+  { code: "BIO_TOILETS", name: "Bio Toilets", sortOrder: 4 },
+  { code: "UTILITIES", name: "Utilities", sortOrder: 5 },
+  { code: "LOGISTICS", name: "Logistics", sortOrder: 6 },
+  { code: "TRANSPORTATION", name: "Transportation", sortOrder: 7 },
+  { code: "INFRASTRUCTURE", name: "Infrastructure", sortOrder: 8 },
+  { code: "EQUIPMENT", name: "Equipment", sortOrder: 9 },
+  { code: "INSTALLATION", name: "Installation", sortOrder: 10 },
+  { code: "MAINTENANCE", name: "Maintenance", sortOrder: 11 },
+  { code: "LABOUR", name: "Labour", sortOrder: 12 },
+  { code: "PERMITS_LICENCES", name: "Permits and Licences", sortOrder: 13 },
+  { code: "ADDITIONAL_COSTS", name: "Additional Costs", sortOrder: 14 },
+  { code: "MISCELLANEOUS", name: "Miscellaneous", sortOrder: 15 },
 ];
 
 const DEFAULT_SYSTEM_CONFIGS = [

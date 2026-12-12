@@ -14,7 +14,7 @@ export default async function SurveyProfilePage({
   const { id } = await params;
 
   try {
-    const [profile, templates, teamMembers, roles] = await Promise.all([
+    const [profile, templates, teamMembers, roles, costCategories] = await Promise.all([
       getSurveyProfile(actor, id),
       listChecklistTemplates(actor),
       prisma.user.findMany({
@@ -27,6 +27,11 @@ export default async function SurveyProfilePage({
         orderBy: { name: "asc" },
         select: { id: true, code: true, name: true },
       }),
+      prisma.costCategory.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        select: { id: true, code: true, name: true },
+      }),
     ]);
 
     return (
@@ -34,6 +39,7 @@ export default async function SurveyProfilePage({
         permissions={Array.from(actor.permissions)}
         teamMembers={teamMembers}
         roles={roles}
+        costCategories={costCategories}
         templates={templates.map((t) => ({
           id: t.id,
           name: t.name,
@@ -127,7 +133,32 @@ export default async function SurveyProfilePage({
           id: c.id,
           title: c.title,
           currency: c.currency,
-          latestStatus: c.versions[0]?.status ?? "DRAFT",
+          confidentiality: c.confidentiality,
+          versions: c.versions.map((v) => ({
+            id: v.id,
+            versionNumber: v.versionNumber,
+            status: v.status,
+            contingencyPercent: v.contingencyPercent.toFixed(2),
+            taxPercent: v.taxPercent.toFixed(2),
+            additionalCharges: v.additionalCharges.toFixed(2),
+            subtotalAmount: v.subtotalAmount.toFixed(2),
+            contingencyAmount: v.contingencyAmount.toFixed(2),
+            taxAmount: v.taxAmount.toFixed(2),
+            grandTotalAmount: v.grandTotalAmount.toFixed(2),
+            notes: v.notes,
+            lineItems: v.lineItems.map((li) => ({
+              id: li.id,
+              categoryId: li.categoryId,
+              categoryName: li.category.name,
+              description: li.description,
+              quantity: li.quantity.toFixed(2),
+              unit: li.unit,
+              unitPrice: li.unitPrice.toFixed(2),
+              lineTotal: li.lineTotal.toFixed(2),
+              vendorName: li.vendorName,
+              costStatus: li.costStatus,
+            })),
+          })),
         }))}
         negotiationThreads={profile.negotiationThreads.map((n) => ({
           id: n.id,

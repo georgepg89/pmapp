@@ -80,7 +80,7 @@ export async function renderCostBreakdownXlsx(
   sheet.addRow(["Subtotal", "", "", "", "", Number(data.subtotal)]);
   sheet.addRow([`Contingency (${data.contingencyPercent}%)`, "", "", "", "", Number(data.contingencyAmount)]);
   sheet.addRow(["Additional Charges", "", "", "", "", Number(data.additionalCharges)]);
-  sheet.addRow([`Tax (${data.taxPercent}%)`, "", "", "", "", Number(data.taxAmount)]);
+  sheet.addRow([`GST / Tax (${data.taxPercent}%)`, "", "", "", "", Number(data.taxAmount)]);
   const grandRow = sheet.addRow(["Grand Total", "", "", "", "", Number(data.grandTotal)]);
   grandRow.font = { bold: true };
 
@@ -167,7 +167,7 @@ export async function renderCostBreakdownPdf(
         React.createElement(
           Text,
           { style: pdfStyles.summaryLine },
-          `Tax (${data.taxPercent}%): ${data.currency} ${data.taxAmount}`
+          `GST / Tax (${data.taxPercent}%): ${data.currency} ${data.taxAmount}`
         ),
         React.createElement(
           Text,

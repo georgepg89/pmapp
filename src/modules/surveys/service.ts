@@ -171,10 +171,16 @@ export async function getSurveyProfile(
       },
       costEstimates: {
         where: { deletedAt: null },
+        orderBy: { updatedAt: "desc" },
         include: {
           versions: {
             orderBy: { versionNumber: "desc" },
-            take: 3,
+            include: {
+              lineItems: {
+                include: { category: true },
+                orderBy: [{ category: { sortOrder: "asc" } }, { createdAt: "asc" }],
+              },
+            },
           },
         },
       },

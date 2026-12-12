@@ -383,6 +383,49 @@ export async function upsertCostLineItem(
   });
 }
 
+export async function deleteCostLineItem(
+  actor: AuthenticatedActor,
+  versionId: string,
+  lineItemId: string,
+  meta: RequestMetadata
+) {
+  const version = await getAuthorizedCostVersion(actor, versionId, "edit");
+  if (version.status !== "DRAFT") {
+    throw new DomainConflictError(
+      `Cannot remove items from a cost version with status ${version.status}.`
+    );
+  }
+
+  const target = version.lineItems.find((li) => li.id === lineItemId);
+  if (!target) {
+    throw new DomainNotFoundError("Cost line item not found.");
+  }
+
+  return prisma.$transaction(async (tx) => {
+    await tx.costLineItem.delete({ where: { id: lineItemId } });
+    const totals = await recomputeAndPersistVersionTotals(tx, version.id);
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "COST_LINE_ITEM_DELETED",
+        entityType: "CostEstimateVersion",
+        entityId: version.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: {
+          surveyId: version.estimate.survey.id,
+          removedDescription: target.description,
+          grandTotal: totals.grandTotalAmount.toString(),
+        },
+      },
+      tx
+    );
+
+    return totals;
+  });
+}
+
 export async function updateCostVersionRates(
   actor: AuthenticatedActor,
   input: {

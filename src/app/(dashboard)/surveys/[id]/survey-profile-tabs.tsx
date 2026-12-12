@@ -23,6 +23,10 @@ import {
   SurveyAttachmentsTab,
   SurveyResearchTab,
 } from "./components/survey-research-files-tab";
+import {
+  SurveyCostEstimateItem,
+  SurveyCostTab,
+} from "./components/survey-cost-tab";
 
 const TABS = [
   { id: "overview", label: "A. Overview" },
@@ -47,6 +51,7 @@ export function SurveyProfileTabs({
   findings,
   attachments,
   costEstimates,
+  costCategories,
   negotiationThreads,
   tasks,
   milestones,
@@ -61,7 +66,8 @@ export function SurveyProfileTabs({
   observations: ObservationRow[];
   findings: ResearchFindingRow[];
   attachments: AttachmentRow[];
-  costEstimates: Array<{ id: string; title: string; currency: string; latestStatus: string }>;
+  costEstimates: SurveyCostEstimateItem[];
+  costCategories: Array<{ id: string; code: string; name: string }>;
   negotiationThreads: Array<{ id: string; title: string; currentStage: string }>;
   tasks: Array<{ id: string; referenceNo: string; title: string; status: string }>;
   milestones: Array<{ id: string; title: string; status: string; dueDate: string }>;
@@ -185,28 +191,12 @@ export function SurveyProfileTabs({
       )}
 
       {activeTab === "costs" && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Cost Estimation ({costEstimates.length})</CardTitle>
-            <CardDescription>
-              Cost estimates linked to this survey (expanded in Cost Estimator workspace).
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            {costEstimates.length === 0 ? (
-              <p className="text-muted-foreground">No cost estimates created for this survey yet.</p>
-            ) : (
-              costEstimates.map((c) => (
-                <div key={c.id} className="flex items-center justify-between border-b py-2 last:border-0">
-                  <Link href={`/costs?surveyId=${survey.id}`} className="font-medium text-primary hover:underline">
-                    {c.title} ({c.currency})
-                  </Link>
-                  <Badge variant="outline">{c.latestStatus}</Badge>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+        <SurveyCostTab
+          surveyId={survey.id}
+          estimates={costEstimates}
+          categories={costCategories}
+          permissions={permissions}
+        />
       )}
 
       {activeTab === "negotiations" && (

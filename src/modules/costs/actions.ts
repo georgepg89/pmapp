@@ -20,6 +20,7 @@ import {
   createCostCategory,
   createCostEstimate,
   createCostVersionRevision,
+  deleteCostLineItem,
   reviewCostVersion,
   submitCostVersion,
   updateCostVersionRates,
@@ -65,13 +66,33 @@ export async function createCostEstimateAction(
 }
 
 export async function upsertCostLineItemAction(
-  raw: unknown
+  raw: unknown,
+  surveyId?: string
 ): Promise<ActionResult<{ grandTotal: string }>> {
   try {
     const actor = await requireSession();
     const parsed = upsertCostLineItemSchema.parse(raw);
     const totals = await upsertCostLineItem(actor, parsed, await getMeta());
     revalidatePath("/costs");
+    if (surveyId) revalidatePath(`/surveys/${surveyId}`);
+    return actionSuccess({ grandTotal: totals.grandTotalAmount.toFixed(2) });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function deleteCostLineItemAction(
+  versionId: string,
+  lineItemId: string,
+  surveyId?: string
+): Promise<ActionResult<{ grandTotal: string }>> {
+  try {
+    const actor = await requireSession();
+    const vId = z.string().uuid().parse(versionId);
+    const lId = z.string().uuid().parse(lineItemId);
+    const totals = await deleteCostLineItem(actor, vId, lId, await getMeta());
+    revalidatePath("/costs");
+    if (surveyId) revalidatePath(`/surveys/${surveyId}`);
     return actionSuccess({ grandTotal: totals.grandTotalAmount.toFixed(2) });
   } catch (err) {
     return mapErrorToActionResult(err);
@@ -79,13 +100,15 @@ export async function upsertCostLineItemAction(
 }
 
 export async function updateCostVersionRatesAction(
-  raw: unknown
+  raw: unknown,
+  surveyId?: string
 ): Promise<ActionResult<{ grandTotal: string }>> {
   try {
     const actor = await requireSession();
     const parsed = updateVersionRatesSchema.parse(raw);
     const totals = await updateCostVersionRates(actor, parsed, await getMeta());
     revalidatePath("/costs");
+    if (surveyId) revalidatePath(`/surveys/${surveyId}`);
     return actionSuccess({ grandTotal: totals.grandTotalAmount.toFixed(2) });
   } catch (err) {
     return mapErrorToActionResult(err);
@@ -93,13 +116,15 @@ export async function updateCostVersionRatesAction(
 }
 
 export async function createCostVersionRevisionAction(
-  sourceVersionId: string
+  sourceVersionId: string,
+  surveyId?: string
 ): Promise<ActionResult<{ id: string; versionNumber: number }>> {
   try {
     const actor = await requireSession();
     const id = z.string().uuid().parse(sourceVersionId);
     const created = await createCostVersionRevision(actor, id, await getMeta());
     revalidatePath("/costs");
+    if (surveyId) revalidatePath(`/surveys/${surveyId}`);
     return actionSuccess({ id: created.id, versionNumber: created.versionNumber });
   } catch (err) {
     return mapErrorToActionResult(err);
@@ -107,13 +132,15 @@ export async function createCostVersionRevisionAction(
 }
 
 export async function submitCostVersionAction(
-  versionId: string
+  versionId: string,
+  surveyId?: string
 ): Promise<ActionResult<{ submitted: true }>> {
   try {
     const actor = await requireSession();
     const id = z.string().uuid().parse(versionId);
     await submitCostVersion(actor, id, await getMeta());
     revalidatePath("/costs");
+    if (surveyId) revalidatePath(`/surveys/${surveyId}`);
     return actionSuccess({ submitted: true });
   } catch (err) {
     return mapErrorToActionResult(err);
@@ -121,7 +148,8 @@ export async function submitCostVersionAction(
 }
 
 export async function reviewCostVersionAction(
-  raw: unknown
+  raw: unknown,
+  surveyId?: string
 ): Promise<ActionResult<{ reviewed: true }>> {
   try {
     const actor = await requireSession();
@@ -134,6 +162,7 @@ export async function reviewCostVersionAction(
       await getMeta()
     );
     revalidatePath("/costs");
+    if (surveyId) revalidatePath(`/surveys/${surveyId}`);
     return actionSuccess({ reviewed: true });
   } catch (err) {
     return mapErrorToActionResult(err);
