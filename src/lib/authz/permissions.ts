@@ -82,6 +82,9 @@ export async function getGrantedConfidentialEntityIds(
   actor: AuthenticatedActor,
   entityType: ConfidentialEntityType
 ): Promise<string[]> {
+  if (hasRole(actor, "SUPER_ADMIN")) {
+    return [];
+  }
   const now = new Date();
   const grants = await prisma.confidentialAccessGrant.findMany({
     where: {

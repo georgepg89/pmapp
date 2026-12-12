@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/db/prisma";
-import { getSecurityPolicyConfig } from "@/lib/config/env";
+import {
+  getSecurityPolicyConfig,
+  invalidateSecurityPolicyCache,
+} from "@/lib/config/env";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { checkLoginRateLimit } from "@/lib/auth/rate-limit";
 import {
@@ -861,6 +864,8 @@ export async function updateSystemConfigValue(
       tx
     );
   });
+
+  invalidateSecurityPolicyCache();
 }
 
 export async function listActivityLogs(

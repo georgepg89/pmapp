@@ -22,7 +22,19 @@ function toPositiveInt(value: unknown, fallback: number): number {
   return Number.isFinite(num) && num > 0 ? Math.floor(num) : fallback;
 }
 
+let cachedPolicy: { value: SecurityPolicyConfig; expiresAt: number } | null = null;
+const POLICY_TTL_MS = 60_000;
+
+export function invalidateSecurityPolicyCache(): void {
+  cachedPolicy = null;
+}
+
 export async function getSecurityPolicyConfig(): Promise<SecurityPolicyConfig> {
+  const now = Date.now();
+  if (cachedPolicy && cachedPolicy.expiresAt > now) {
+    return cachedPolicy.value;
+  }
+
   const rows = await prisma.systemConfig.findMany({
     where: {
       key: {
@@ -38,7 +50,7 @@ export async function getSecurityPolicyConfig(): Promise<SecurityPolicyConfig> {
 
   const map = new Map(rows.map((r) => [r.key, r.value]));
 
-  return {
+  const value: SecurityPolicyConfig = {
     sessionIdleMinutes: toPositiveInt(
       map.get("security.sessionIdleMinutes"),
       APP_CONFIG_DEFAULTS.sessionIdleMinutes
@@ -56,4 +68,7 @@ export async function getSecurityPolicyConfig(): Promise<SecurityPolicyConfig> {
       APP_CONFIG_DEFAULTS.lockoutMinutes
     ),
   };
+
+  cachedPolicy = { value, expiresAt: now + POLICY_TTL_MS };
+  return value;
 }

@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getSecurityPolicyConfig } from "@/lib/config/env";
 import { resolveEffectivePermissions } from "@/lib/authz/permissions";
-
 import { SESSION_COOKIE_NAME } from "@/lib/auth/constants";
 
 export { SESSION_COOKIE_NAME };
@@ -102,11 +102,31 @@ export async function revokeAllUserSessions(
   });
 }
 
+interface SessionLookupRow {
+  sessionId: string;
+  expiresAt: Date;
+  idleExpiresAt: Date;
+  revokedAt: Date | null;
+  userId: string;
+  loginId: string;
+  email: string;
+  fullName: string;
+  jobTitle: string | null;
+  department: string | null;
+  isActive: boolean;
+  mustChangePassword: boolean;
+  roleCodes: string[] | null;
+  roleIds: string[] | null;
+  rolePermissionCodes: string[] | null;
+  allowedOverrideCodes: string[] | null;
+  deniedOverrideCodes: string[] | null;
+}
+
 /**
- * Validates the HTTP-only session cookie against PostgreSQL, enforces active status
- * and idle/absolute timeouts, and resolves effective RBAC permissions.
+ * Validates the HTTP-only session cookie in a SINGLE PostgreSQL round-trip and
+ * memoizes the result per React server request using React.cache().
  */
-export async function getCurrentActor(): Promise<AuthenticatedActor | null> {
+export const getCurrentActor = cache(async (): Promise<AuthenticatedActor | null> => {
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!rawToken) return null;
@@ -114,81 +134,128 @@ export async function getCurrentActor(): Promise<AuthenticatedActor | null> {
   const tokenHash = hashSessionToken(rawToken);
   const now = new Date();
 
-  const session = await prisma.session.findUnique({
-    where: { tokenHash },
-    include: {
-      user: {
-        include: {
-          rolesAssigned: {
-            include: {
-              role: {
-                include: {
-                  permissions: {
-                    include: { permission: true },
-                  },
-                },
-              },
-            },
-          },
-          permissionOverrides: {
-            include: { permission: true },
-          },
-        },
-      },
-    },
-  });
+  const rows = await prisma.$queryRaw<SessionLookupRow[]>`
+    SELECT
+      s."id"::text AS "sessionId",
+      s."expiresAt",
+      s."idleExpiresAt",
+      s."revokedAt",
+      u."id"::text AS "userId",
+      u."loginId",
+      u."email",
+      u."fullName",
+      u."jobTitle",
+      u."department",
+      u."isActive",
+      u."mustChangePassword",
+      COALESCE(
+        (
+          SELECT array_agg(DISTINCT r."code")
+          FROM "UserRole" ur
+          JOIN "Role" r ON r."id" = ur."roleId" AND r."isActive" = true
+          WHERE ur."userId" = u."id"
+        ),
+        ARRAY[]::text[]
+      ) AS "roleCodes",
+      COALESCE(
+        (
+          SELECT array_agg(DISTINCT r."id"::text)
+          FROM "UserRole" ur
+          JOIN "Role" r ON r."id" = ur."roleId" AND r."isActive" = true
+          WHERE ur."userId" = u."id"
+        ),
+        ARRAY[]::text[]
+      ) AS "roleIds",
+      COALESCE(
+        (
+          SELECT array_agg(DISTINCT p."code")
+          FROM "UserRole" ur
+          JOIN "Role" r ON r."id" = ur."roleId" AND r."isActive" = true
+          JOIN "RolePermission" rp ON rp."roleId" = r."id"
+          JOIN "Permission" p ON p."id" = rp."permissionId"
+          WHERE ur."userId" = u."id"
+        ),
+        ARRAY[]::text[]
+      ) AS "rolePermissionCodes",
+      COALESCE(
+        (
+          SELECT array_agg(DISTINCT p."code")
+          FROM "UserPermissionOverride" upo
+          JOIN "Permission" p ON p."id" = upo."permissionId"
+          WHERE upo."userId" = u."id" AND upo."granted" = true
+        ),
+        ARRAY[]::text[]
+      ) AS "allowedOverrideCodes",
+      COALESCE(
+        (
+          SELECT array_agg(DISTINCT p."code")
+          FROM "UserPermissionOverride" upo
+          JOIN "Permission" p ON p."id" = upo."permissionId"
+          WHERE upo."userId" = u."id" AND upo."granted" = false
+        ),
+        ARRAY[]::text[]
+      ) AS "deniedOverrideCodes"
+    FROM "Session" s
+    JOIN "User" u ON u."id" = s."userId"
+    WHERE s."tokenHash" = ${tokenHash}
+    LIMIT 1
+  `;
 
-  if (!session) return null;
+  const row = rows[0];
+  if (!row) return null;
+
+  const expiresAt = new Date(row.expiresAt);
+  const idleExpiresAt = new Date(row.idleExpiresAt);
 
   const isExpired =
-    session.revokedAt !== null ||
-    session.expiresAt <= now ||
-    session.idleExpiresAt <= now ||
-    !session.user.isActive;
+    row.revokedAt !== null ||
+    expiresAt <= now ||
+    idleExpiresAt <= now ||
+    !row.isActive;
 
   if (isExpired) {
-    if (session.revokedAt === null) {
-      await revokeSessionById(session.id);
+    if (row.revokedAt === null) {
+      await revokeSessionById(row.sessionId);
     }
     return null;
   }
 
-  // Slide idle expiration forward when more than 2 minutes have elapsed since last slide
+  // Slide idle expiration only when > 5 minutes elapsed, using cached security policy
   const policy = await getSecurityPolicyConfig();
   const nextIdle = new Date(now.getTime() + policy.sessionIdleMinutes * 60 * 1000);
-  if (nextIdle.getTime() - session.idleExpiresAt.getTime() > 2 * 60 * 1000) {
-    await prisma.session.update({
-      where: { id: session.id },
-      data: { idleExpiresAt: nextIdle },
-    });
+  if (nextIdle.getTime() - idleExpiresAt.getTime() > 5 * 60 * 1000) {
+    void prisma.session
+      .update({
+        where: { id: row.sessionId },
+        data: { idleExpiresAt: nextIdle },
+      })
+      .catch(() => {});
   }
 
-  const activeRoles = session.user.rolesAssigned
-    .map((ur) => ur.role)
-    .filter((r) => r.isActive);
+  const overrides = [
+    ...(row.allowedOverrideCodes ?? []).map((code) => ({ code, granted: true })),
+    ...(row.deniedOverrideCodes ?? []).map((code) => ({ code, granted: false })),
+  ];
 
   const permissions = resolveEffectivePermissions(
-    activeRoles.flatMap((r) => r.permissions.map((rp) => rp.permission.code)),
-    session.user.permissionOverrides.map((ov) => ({
-      code: ov.permission.code,
-      granted: ov.granted,
-    }))
+    row.rolePermissionCodes ?? [],
+    overrides
   );
 
   return {
-    sessionId: session.id,
-    userId: session.user.id,
-    loginId: session.user.loginId,
-    email: session.user.email,
-    fullName: session.user.fullName,
-    jobTitle: session.user.jobTitle,
-    department: session.user.department,
-    mustChangePassword: session.user.mustChangePassword,
-    roles: activeRoles.map((r) => r.code),
-    roleIds: activeRoles.map((r) => r.id),
+    sessionId: row.sessionId,
+    userId: row.userId,
+    loginId: row.loginId,
+    email: row.email,
+    fullName: row.fullName,
+    jobTitle: row.jobTitle,
+    department: row.department,
+    mustChangePassword: row.mustChangePassword,
+    roles: row.roleCodes ?? [],
+    roleIds: row.roleIds ?? [],
     permissions,
   };
-}
+});
 
 export async function requireSession(): Promise<AuthenticatedActor> {
   const actor = await getCurrentActor();
