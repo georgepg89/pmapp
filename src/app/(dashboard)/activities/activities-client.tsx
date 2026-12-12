@@ -65,7 +65,7 @@ const KOCHI_PRESETS = [
     label: "Hotel ↔ Venue Shuttle Loop",
     type: "TRANSPORT_SHUTTLE",
     location: "Partner Hotels to Main Event Venue",
-    description: "Dedicated fleet of AC buses shuttling 8,000 attendees between hotels and venue",
+    description: "Dedicated fleet of AC buses shuttling attendees between partner hotels and main venue (10,000 pax event)",
     capacity: "2000",
   },
 ] as const;

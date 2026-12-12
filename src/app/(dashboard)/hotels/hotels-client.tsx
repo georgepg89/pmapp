@@ -53,6 +53,7 @@ export function HotelsWorkspaceClient({
 }: {
   hotels: HotelRow[];
   summary: {
+    totalEventAttendees: number;
     targetAttendees: number;
     totalHotels: number;
     totalBlockedRooms: number;
@@ -157,8 +158,9 @@ export function HotelsWorkspaceClient({
             Kochi Hotels & Attendee Accommodation
           </h1>
           <p className="text-sm text-muted-foreground">
-            Track room blocks, negotiated rates, GST, and bed capacity across Kochi for{" "}
-            <strong>{summary.targetAttendees.toLocaleString()} attendees</strong>.
+            Track room blocks, negotiated rates, GST, and bed capacity in Kochi for{" "}
+            <strong>{summary.targetAttendees.toLocaleString()} stay guests</strong>{" "}
+            (out of {summary.totalEventAttendees.toLocaleString()} total event attendees; rest self-arranged).
           </p>
         </div>
         {canCreate && (
@@ -426,7 +428,7 @@ export function HotelsWorkspaceClient({
           {filtered.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">
               <Building2 className="mx-auto mb-2 h-6 w-6 opacity-50" />
-              No hotels added yet. Click &ldquo;Add Hotel / Room Block&rdquo; to start planning stays for 8,000 attendees.
+              No hotels added yet. Click &ldquo;Add Hotel / Room Block&rdquo; to start planning stays for {summary.targetAttendees.toLocaleString()} guests.
             </div>
           ) : (
             <table className="w-full text-left text-xs">

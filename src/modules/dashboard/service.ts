@@ -143,7 +143,8 @@ export async function getRoleAwareDashboardData(actor: AuthenticatedActor) {
     (m) => m.status === "DELAYED" || (m.status !== "COMPLETED" && m.dueDate < startOfToday)
   ).length;
 
-  const targetAttendees = 8000;
+  const targetAttendees = 10000;
+  const stayTargetAttendees = 1000;
   const totalBlockedBeds = hotels.reduce(
     (sum, h) => sum + h.blockedRooms * h.guestsPerRoom,
     0
@@ -159,6 +160,7 @@ export async function getRoleAwareDashboardData(actor: AuthenticatedActor) {
     persona,
     eventReadiness: {
       targetAttendees,
+      stayTargetAttendees,
       indoorVenues,
       outdoorVenues,
       hybridVenues,
@@ -166,7 +168,7 @@ export async function getRoleAwareDashboardData(actor: AuthenticatedActor) {
       totalBlockedBeds,
       hotelCoveragePercent: Math.min(
         100,
-        Math.round((totalBlockedBeds / targetAttendees) * 100)
+        Math.round((totalBlockedBeds / stayTargetAttendees) * 100)
       ),
       totalActivities: activities.length,
       confirmedActivities,

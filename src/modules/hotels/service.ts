@@ -14,7 +14,8 @@ import {
 import { recordActivityLog } from "@/lib/audit/logger";
 import type { RequestMetadata } from "@/modules/users/service";
 
-export const DEFAULT_EVENT_TARGET_ATTENDEES = 8000;
+export const DEFAULT_EVENT_TARGET_ATTENDEES = 10000;
+export const DEFAULT_STAY_TARGET_ATTENDEES = 1000;
 
 export function calculateHotelStayCost(params: {
   blockedRooms: number;
@@ -43,7 +44,7 @@ export function calculateHotelStayCost(params: {
 export async function listAuthorizedHotels(actor: AuthenticatedActor) {
   assertPermission(actor, "survey:view");
 
-  const [hotels, targetCfg] = await Promise.all([
+  const [hotels, configs] = await Promise.all([
     prisma.hotel.findMany({
       where: { deletedAt: null },
       orderBy: [{ status: "asc" }, { blockedRooms: "desc" }, { name: "asc" }],
@@ -51,13 +52,23 @@ export async function listAuthorizedHotels(actor: AuthenticatedActor) {
         createdBy: { select: { fullName: true } },
       },
     }),
-    prisma.systemConfig.findUnique({ where: { key: "event.targetAttendees" } }),
+    prisma.systemConfig.findMany({
+      where: { key: { in: ["event.targetAttendees", "event.stayTargetAttendees"] } },
+    }),
   ]);
 
-  const targetAttendees =
-    typeof targetCfg?.value === "number" && targetCfg.value > 0
-      ? targetCfg.value
+  const cfgMap = new Map(configs.map((c) => [c.key, c.value]));
+  const totalEventAttendees =
+    typeof cfgMap.get("event.targetAttendees") === "number" &&
+    (cfgMap.get("event.targetAttendees") as number) > 0
+      ? (cfgMap.get("event.targetAttendees") as number)
       : DEFAULT_EVENT_TARGET_ATTENDEES;
+
+  const targetAttendees =
+    typeof cfgMap.get("event.stayTargetAttendees") === "number" &&
+    (cfgMap.get("event.stayTargetAttendees") as number) > 0
+      ? (cfgMap.get("event.stayTargetAttendees") as number)
+      : DEFAULT_STAY_TARGET_ATTENDEES;
 
   const visible = [];
   for (const h of hotels) {
@@ -108,6 +119,7 @@ export async function listAuthorizedHotels(actor: AuthenticatedActor) {
   return {
     hotels: enriched,
     summary: {
+      totalEventAttendees,
       targetAttendees,
       totalHotels: enriched.length,
       totalBlockedRooms,

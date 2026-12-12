@@ -34,18 +34,20 @@ export default async function DashboardHomePage() {
         </div>
       </div>
 
-      {/* Project Kochi 8,000-Attendee Event Readiness Banner */}
+      {/* Project Kochi 10,000-Attendee Event Readiness Banner */}
       <Card className="border-primary/20 bg-primary/[0.03]">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <CardTitle>Project Kochi — Event Readiness (8,000 Attendees)</CardTitle>
+              <CardTitle>
+                Project Kochi — Event Readiness ({data.eventReadiness.targetAttendees.toLocaleString()} Attendees)
+              </CardTitle>
               <CardDescription>
-                Live progress across Indoor/Outdoor Venues, Hotel Room Blocks, and Attendee Activities &amp; Tours
+                Live progress across Indoor/Outdoor Venues (10,000 pax), Hotel Room Blocks ({data.eventReadiness.stayTargetAttendees.toLocaleString()} stay pax), and Attendee Activities &amp; Tours
               </CardDescription>
             </div>
             <Badge variant="default">
-              Target: {data.eventReadiness.targetAttendees.toLocaleString()} Attendees
+              Total: {data.eventReadiness.targetAttendees.toLocaleString()} Pax • Stay: {data.eventReadiness.stayTargetAttendees.toLocaleString()} Pax
             </Badge>
           </div>
         </CardHeader>
@@ -62,7 +64,7 @@ export default async function DashboardHomePage() {
                 ? ` • ${data.eventReadiness.hybridVenues} Hybrid`
                 : ""}
             </div>
-            <div className="mt-1 text-xs text-primary">Compare venues →</div>
+            <div className="mt-1 text-xs text-primary">Compare venues (10,000 pax) →</div>
           </Link>
 
           <Link
@@ -70,14 +72,17 @@ export default async function DashboardHomePage() {
             className="rounded-md border border-border bg-card p-3.5 transition-colors hover:border-primary/50"
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Hotel Stay Coverage ({data.eventReadiness.hotelCount} hotels)</span>
+              <span>Hotel Stay Target ({data.eventReadiness.hotelCount} hotels)</span>
               <span className="font-semibold text-foreground">
                 {data.eventReadiness.hotelCoveragePercent}%
               </span>
             </div>
             <div className="mt-1 text-lg font-bold">
               {data.eventReadiness.totalBlockedBeds.toLocaleString()} /{" "}
-              {data.eventReadiness.targetAttendees.toLocaleString()} pax
+              {data.eventReadiness.stayTargetAttendees.toLocaleString()} stay pax
+            </div>
+            <div className="mt-1 text-[11px] text-muted-foreground">
+              Remaining {(data.eventReadiness.targetAttendees - data.eventReadiness.stayTargetAttendees).toLocaleString()} self-arranged
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-secondary">
               <div

@@ -54,7 +54,7 @@ export function SurveysListClient({
   const [state, setState] = React.useState("Kerala");
   const [country, setCountry] = React.useState("India");
   const [venueType, setVenueType] = React.useState("INDOOR");
-  const [seatingCapacity, setSeatingCapacity] = React.useState("8000");
+  const [seatingCapacity, setSeatingCapacity] = React.useState("10000");
   const [parkingCapacity, setParkingCapacity] = React.useState("");
   const [distanceFromAirportKm, setDistanceFromAirportKm] = React.useState("");
   const [surveyDate, setSurveyDate] = React.useState(
@@ -125,7 +125,7 @@ export function SurveysListClient({
             Kochi Venues & Site Surveys
           </h1>
           <p className="text-sm text-muted-foreground">
-            Compare Indoor & Outdoor venues for 8,000 attendees — inspections, Hall Rent/AV/Bio Toilets costs, and negotiations.
+            Compare Indoor &amp; Outdoor venues for 10,000 attendees — inspections, Hall Rent/AV/Bio Toilets costs, and negotiations.
           </p>
         </div>
         {canCreate && (
@@ -142,7 +142,7 @@ export function SurveysListClient({
         <Badge variant="default">Indoor: {indoorCount}</Badge>
         <Badge variant="success">Outdoor: {outdoorCount}</Badge>
         <Badge variant="secondary">Indoor + Outdoor (Hybrid): {hybridCount}</Badge>
-        <Badge variant="warning">Target Capacity: 8,000 Attendees</Badge>
+        <Badge variant="warning">Target Capacity: 10,000 Attendees</Badge>
       </div>
 
       {showCreate && canCreate && (
@@ -185,7 +185,7 @@ export function SurveysListClient({
               <Input
                 type="number"
                 min={0}
-                placeholder="Seating Capacity (e.g. 8000)"
+                placeholder="Seating Capacity (e.g. 10000)"
                 value={seatingCapacity}
                 onChange={(e) => setSeatingCapacity(e.target.value)}
               />
@@ -362,7 +362,7 @@ export function SurveysListClient({
               </thead>
               <tbody className="divide-y divide-border">
                 {filtered.map((s) => {
-                  const meets8k = (s.seatingCapacity ?? 0) >= 8000;
+                  const meets10k = (s.seatingCapacity ?? 0) >= 10000;
                   return (
                     <tr key={s.id} className="hover:bg-muted/40">
                       <td className="py-3 pr-3">
@@ -390,8 +390,8 @@ export function SurveysListClient({
                       </td>
                       <td className="py-3 pr-3 text-xs">
                         {s.seatingCapacity ? (
-                          <div className={meets8k ? "font-semibold text-emerald-700" : "font-medium"}>
-                            {s.seatingCapacity.toLocaleString()} pax {meets8k ? "✓" : ""}
+                          <div className={meets10k ? "font-semibold text-emerald-700" : "font-medium"}>
+                            {s.seatingCapacity.toLocaleString()} pax {meets10k ? "✓" : ""}
                           </div>
                         ) : (
                           <div className="text-muted-foreground">Capacity TBD</div>
