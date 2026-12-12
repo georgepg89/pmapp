@@ -4,6 +4,7 @@ import {
   ObservationType,
   PriorityLevel,
   SurveyStatus,
+  VenueType,
 } from "@prisma/client";
 import { z } from "zod";
 
@@ -35,6 +36,10 @@ export const createSurveySchema = z.object({
   country: z.string().trim().min(2, "Country is required").max(120),
   latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
   longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
+  venueType: z.nativeEnum(VenueType).default("INDOOR"),
+  seatingCapacity: z.coerce.number().int().min(0).optional().nullable(),
+  parkingCapacity: z.coerce.number().int().min(0).optional().nullable(),
+  distanceFromAirportKm: z.coerce.number().min(0).max(500).optional().nullable(),
   surveyDate: z.coerce.date(),
   ownerId: z.string().uuid().optional(),
   priority: z.nativeEnum(PriorityLevel).default("MEDIUM"),
@@ -53,6 +58,10 @@ export const updateSurveySchema = z.object({
   country: z.string().trim().min(2).max(120),
   latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
   longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
+  venueType: z.nativeEnum(VenueType).default("INDOOR"),
+  seatingCapacity: z.coerce.number().int().min(0).optional().nullable(),
+  parkingCapacity: z.coerce.number().int().min(0).optional().nullable(),
+  distanceFromAirportKm: z.coerce.number().min(0).max(500).optional().nullable(),
   surveyDate: z.coerce.date(),
   ownerId: z.string().uuid(),
   status: z.nativeEnum(SurveyStatus),

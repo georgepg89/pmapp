@@ -56,6 +56,12 @@ export default async function SurveyProfilePage({
           country: profile.country,
           latitude: profile.latitude ? profile.latitude.toString() : null,
           longitude: profile.longitude ? profile.longitude.toString() : null,
+          venueType: profile.venueType,
+          seatingCapacity: profile.seatingCapacity,
+          parkingCapacity: profile.parkingCapacity,
+          distanceFromAirportKm: profile.distanceFromAirportKm
+            ? profile.distanceFromAirportKm.toString()
+            : null,
           surveyDate: profile.surveyDate.toISOString(),
           ownerId: profile.ownerId,
           ownerName: profile.owner.fullName,

@@ -6,10 +6,12 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   Bell,
+  Building2,
   Calculator,
   CalendarClock,
   CheckSquare,
   ClipboardList,
+  Compass,
   FileBarChart2,
   Handshake,
   LayoutDashboard,
@@ -48,11 +50,13 @@ interface NavItem {
 
 const PRIMARY_NAV: NavItem[] = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard },
-  { label: "Surveys", href: "/surveys", icon: MapPin, requiredPermission: "survey:view" },
-  { label: "Tasks", href: "/tasks", icon: CheckSquare, requiredPermission: "task:view" },
-  { label: "Timeline", href: "/timeline", icon: CalendarClock, requiredPermission: "survey:view" },
+  { label: "Venues & Surveys", href: "/surveys", icon: MapPin, requiredPermission: "survey:view" },
+  { label: "Hotels & Stays", href: "/hotels", icon: Building2, requiredPermission: "survey:view" },
+  { label: "Activities & Tours", href: "/activities", icon: Compass, requiredPermission: "survey:view" },
   { label: "Cost Estimator", href: "/costs", icon: Calculator, requiredPermission: "cost:view" },
   { label: "Negotiations", href: "/negotiations", icon: Handshake, requiredPermission: "negotiation:view" },
+  { label: "Tasks", href: "/tasks", icon: CheckSquare, requiredPermission: "task:view" },
+  { label: "Timeline", href: "/timeline", icon: CalendarClock, requiredPermission: "survey:view" },
   { label: "Reports", href: "/reports", icon: FileBarChart2, requiredPermission: "report:view" },
 ];
 

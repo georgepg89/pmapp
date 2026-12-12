@@ -24,6 +24,10 @@ export interface SurveyOverviewData {
   country: string;
   latitude: string | null;
   longitude: string | null;
+  venueType: string;
+  seatingCapacity: number | null;
+  parkingCapacity: number | null;
+  distanceFromAirportKm: string | null;
   surveyDate: string;
   ownerId: string;
   ownerName: string;
@@ -63,6 +67,16 @@ export function SurveyOverviewTab({
   const [status, setStatus] = React.useState(survey.status);
   const [priority, setPriority] = React.useState(survey.priority);
   const [confidentiality, setConfidentiality] = React.useState(survey.confidentiality);
+  const [venueType, setVenueType] = React.useState(survey.venueType);
+  const [seatingCapacity, setSeatingCapacity] = React.useState(
+    survey.seatingCapacity != null ? String(survey.seatingCapacity) : ""
+  );
+  const [parkingCapacity, setParkingCapacity] = React.useState(
+    survey.parkingCapacity != null ? String(survey.parkingCapacity) : ""
+  );
+  const [distanceFromAirportKm, setDistanceFromAirportKm] = React.useState(
+    survey.distanceFromAirportKm ?? ""
+  );
   const [overallEvaluation, setOverallEvaluation] = React.useState(
     survey.overallEvaluation ?? ""
   );
@@ -88,6 +102,10 @@ export function SurveyOverviewTab({
       country: survey.country,
       latitude: survey.latitude ? Number(survey.latitude) : null,
       longitude: survey.longitude ? Number(survey.longitude) : null,
+      venueType,
+      seatingCapacity: seatingCapacity ? Number(seatingCapacity) : null,
+      parkingCapacity: parkingCapacity ? Number(parkingCapacity) : null,
+      distanceFromAirportKm: distanceFromAirportKm ? Number(distanceFromAirportKm) : null,
       surveyDate: survey.surveyDate.slice(0, 10),
       ownerId: survey.ownerId,
       status,
@@ -191,6 +209,43 @@ export function SurveyOverviewTab({
             </div>
 
             <form onSubmit={handleSaveOverview} className="space-y-3 border-t border-border pt-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <select
+                  disabled={!canEdit}
+                  className="h-9 rounded-md border border-input bg-card px-2 text-xs"
+                  value={venueType}
+                  onChange={(e) => setVenueType(e.target.value)}
+                >
+                  <option value="INDOOR">Indoor</option>
+                  <option value="OUTDOOR">Outdoor</option>
+                  <option value="HYBRID">Hybrid</option>
+                </select>
+                <Input
+                  disabled={!canEdit}
+                  type="number"
+                  min={0}
+                  placeholder="Capacity (pax)"
+                  value={seatingCapacity}
+                  onChange={(e) => setSeatingCapacity(e.target.value)}
+                />
+                <Input
+                  disabled={!canEdit}
+                  type="number"
+                  min={0}
+                  placeholder="Parking slots"
+                  value={parkingCapacity}
+                  onChange={(e) => setParkingCapacity(e.target.value)}
+                />
+                <Input
+                  disabled={!canEdit}
+                  type="number"
+                  step="any"
+                  min={0}
+                  placeholder="Airport (km)"
+                  value={distanceFromAirportKm}
+                  onChange={(e) => setDistanceFromAirportKm(e.target.value)}
+                />
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 <select
                   disabled={!canEdit}

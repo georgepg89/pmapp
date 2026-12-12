@@ -17,11 +17,17 @@ interface SurveySummary {
   locationName: string;
   city: string;
   country: string;
+  venueType: string;
+  seatingCapacity: number | null;
+  parkingCapacity: number | null;
+  distanceFromAirportKm: string | null;
   surveyDate: string;
   status: string;
   priority: string;
   confidentiality: string;
   ownerName: string;
+  latestCostLabel: string | null;
+  negotiationStage: string | null;
   checklistCount: number;
   taskCount: number;
 }
@@ -38,18 +44,23 @@ export function SurveysListClient({
   const router = useRouter();
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("ALL");
+  const [venueTypeFilter, setVenueTypeFilter] = React.useState("ALL");
   const [showCreate, setShowCreate] = React.useState(false);
 
   const [title, setTitle] = React.useState("");
   const [locationName, setLocationName] = React.useState("");
   const [address, setAddress] = React.useState("");
-  const [city, setCity] = React.useState("");
-  const [state, setState] = React.useState("");
-  const [country, setCountry] = React.useState("");
+  const [city, setCity] = React.useState("Kochi");
+  const [state, setState] = React.useState("Kerala");
+  const [country, setCountry] = React.useState("India");
+  const [venueType, setVenueType] = React.useState("INDOOR");
+  const [seatingCapacity, setSeatingCapacity] = React.useState("8000");
+  const [parkingCapacity, setParkingCapacity] = React.useState("");
+  const [distanceFromAirportKm, setDistanceFromAirportKm] = React.useState("");
   const [surveyDate, setSurveyDate] = React.useState(
     () => new Date().toISOString().slice(0, 10)
   );
-  const [priority, setPriority] = React.useState("MEDIUM");
+  const [priority, setPriority] = React.useState("HIGH");
   const [confidentiality, setConfidentiality] = React.useState("INTERNAL");
   const [description, setDescription] = React.useState("");
   const [assignedMemberIds, setAssignedMemberIds] = React.useState<string[]>([]);
@@ -58,6 +69,7 @@ export function SurveysListClient({
 
   const filtered = surveys.filter((s) => {
     if (statusFilter !== "ALL" && s.status !== statusFilter) return false;
+    if (venueTypeFilter !== "ALL" && s.venueType !== venueTypeFilter) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -67,6 +79,10 @@ export function SurveysListClient({
       s.city.toLowerCase().includes(q)
     );
   });
+
+  const indoorCount = surveys.filter((s) => s.venueType === "INDOOR").length;
+  const outdoorCount = surveys.filter((s) => s.venueType === "OUTDOOR").length;
+  const hybridCount = surveys.filter((s) => s.venueType === "HYBRID").length;
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -80,6 +96,10 @@ export function SurveysListClient({
       city,
       state,
       country,
+      venueType,
+      seatingCapacity: seatingCapacity ? Number(seatingCapacity) : null,
+      parkingCapacity: parkingCapacity ? Number(parkingCapacity) : null,
+      distanceFromAirportKm: distanceFromAirportKm ? Number(distanceFromAirportKm) : null,
       surveyDate,
       priority,
       confidentiality,
@@ -101,25 +121,36 @@ export function SurveysListClient({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Location Surveys</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Kochi Venues & Site Surveys
+          </h1>
           <p className="text-sm text-muted-foreground">
-            Manage site evaluations, inspections, research findings, costs, and negotiations.
+            Compare Indoor & Outdoor venues for 8,000 attendees — inspections, Hall Rent/AV/Bio Toilets costs, and negotiations.
           </p>
         </div>
         {canCreate && (
           <Button onClick={() => setShowCreate((v) => !v)}>
             <Plus className="h-4 w-4" />
-            {showCreate ? "Cancel" : "New Location Survey"}
+            {showCreate ? "Cancel" : "Add Candidate Venue"}
           </Button>
         )}
+      </div>
+
+      {/* Venue Type Summary Pills */}
+      <div className="flex flex-wrap gap-2">
+        <Badge variant="outline">Total Venues: {surveys.length}</Badge>
+        <Badge variant="default">Indoor: {indoorCount}</Badge>
+        <Badge variant="success">Outdoor: {outdoorCount}</Badge>
+        <Badge variant="secondary">Indoor + Outdoor (Hybrid): {hybridCount}</Badge>
+        <Badge variant="warning">Target Capacity: 8,000 Attendees</Badge>
       </div>
 
       {showCreate && canCreate && (
         <Card>
           <CardHeader>
-            <CardTitle>Create Location Survey</CardTitle>
+            <CardTitle>Add Candidate Event Venue (Kochi)</CardTitle>
             <CardDescription>
-              Assigns a unique reference number (SRV-YYYY-NNNN) and confidentiality classification.
+              Capture Indoor/Outdoor type, seating & parking capacity, and site visit details.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -131,15 +162,55 @@ export function SurveysListClient({
               )}
               <Input
                 required
-                placeholder="Survey Title *"
+                placeholder="Venue Name / Survey Title *"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
               <Input
                 required
-                placeholder="Location Name *"
+                placeholder="Area / Landmark in Kochi (e.g. Bolgatty, Angamaly) *"
                 value={locationName}
                 onChange={(e) => setLocationName(e.target.value)}
+              />
+              <select
+                className="h-9 rounded-md border border-input bg-card px-2 text-sm"
+                value={venueType}
+                onChange={(e) => setVenueType(e.target.value)}
+              >
+                <option value="INDOOR">Venue Type: Indoor Hall / Convention Centre</option>
+                <option value="OUTDOOR">Venue Type: Outdoor Ground / Lawn</option>
+                <option value="HYBRID">Venue Type: Hybrid (Indoor + Outdoor)</option>
+              </select>
+
+              <Input
+                type="number"
+                min={0}
+                placeholder="Seating Capacity (e.g. 8000)"
+                value={seatingCapacity}
+                onChange={(e) => setSeatingCapacity(e.target.value)}
+              />
+              <Input
+                type="number"
+                min={0}
+                placeholder="Parking Capacity (cars / buses)"
+                value={parkingCapacity}
+                onChange={(e) => setParkingCapacity(e.target.value)}
+              />
+              <Input
+                type="number"
+                step="any"
+                min={0}
+                placeholder="Distance from Kochi Airport (km)"
+                value={distanceFromAirportKm}
+                onChange={(e) => setDistanceFromAirportKm(e.target.value)}
+              />
+
+              <Input
+                required
+                className="md:col-span-2"
+                placeholder="Full Street Address *"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
               />
               <Input
                 type="date"
@@ -149,19 +220,12 @@ export function SurveysListClient({
               />
               <Input
                 required
-                className="md:col-span-2"
-                placeholder="Street Address *"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-              />
-              <Input
-                required
                 placeholder="City *"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
               />
               <Input
-                placeholder="State / Province"
+                placeholder="State"
                 value={state}
                 onChange={(e) => setState(e.target.value)}
               />
@@ -179,7 +243,7 @@ export function SurveysListClient({
                 <option value="LOW">Priority: Low</option>
                 <option value="MEDIUM">Priority: Medium</option>
                 <option value="HIGH">Priority: High</option>
-                <option value="CRITICAL">Priority: Critical</option>
+                <option value="CRITICAL">Priority: Top Contender (Critical)</option>
               </select>
               <select
                 className="h-9 rounded-md border border-input bg-card px-2 text-sm"
@@ -192,14 +256,13 @@ export function SurveysListClient({
                 <option value="HIGHLY_CONFIDENTIAL">Confidentiality: Highly Confidential</option>
               </select>
               <Input
-                className="md:col-span-2"
-                placeholder="General Description"
+                placeholder="Notes / Initial Impression"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
               <div className="space-y-1.5 md:col-span-3">
                 <label className="text-xs font-medium text-muted-foreground">
-                  Assign Team Members
+                  Assign Visit Team
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {teamMembers.map((m) => {
@@ -229,7 +292,7 @@ export function SurveysListClient({
               </div>
               <div className="md:col-span-3">
                 <Button type="submit" disabled={saving}>
-                  {saving ? "Creating..." : "Create Survey"}
+                  {saving ? "Adding..." : "Save Candidate Venue"}
                 </Button>
               </div>
             </form>
@@ -240,12 +303,22 @@ export function SurveysListClient({
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle>Authorized Surveys ({filtered.length})</CardTitle>
+            <CardTitle>Venue Comparison Matrix ({filtered.length})</CardTitle>
             <CardDescription>
-              Results are automatically filtered by your role and confidentiality grants.
+              Compare Indoor/Outdoor venues by capacity, parking, latest cost estimate, and negotiation status.
             </CardDescription>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <select
+              className="h-9 rounded-md border border-input bg-card px-2 text-xs"
+              value={venueTypeFilter}
+              onChange={(e) => setVenueTypeFilter(e.target.value)}
+            >
+              <option value="ALL">All Venue Types</option>
+              <option value="INDOOR">Indoor Only</option>
+              <option value="OUTDOOR">Outdoor Only</option>
+              <option value="HYBRID">Hybrid</option>
+            </select>
             <select
               className="h-9 rounded-md border border-input bg-card px-2 text-xs"
               value={statusFilter}
@@ -254,15 +327,15 @@ export function SurveysListClient({
               <option value="ALL">All Statuses</option>
               <option value="DRAFT">Draft</option>
               <option value="PLANNED">Planned</option>
-              <option value="IN_PROGRESS">In Progress</option>
+              <option value="IN_PROGRESS">Site Visit In Progress</option>
               <option value="UNDER_REVIEW">Under Review</option>
               <option value="APPROVED">Approved</option>
               <option value="ON_HOLD">On Hold</option>
-              <option value="COMPLETED">Completed</option>
+              <option value="COMPLETED">Finalized</option>
             </select>
             <Input
-              className="w-60"
-              placeholder="Search ref #, title, city..."
+              className="w-52"
+              placeholder="Search venue, area..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -272,57 +345,85 @@ export function SurveysListClient({
           {filtered.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">
               <MapPin className="mx-auto mb-2 h-6 w-6 opacity-50" />
-              No authorized location surveys match your filters.
+              No venues match your filters yet.
             </div>
           ) : (
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-border text-xs uppercase text-muted-foreground">
-                  <th className="py-2.5 pr-4">Ref #</th>
-                  <th className="py-2.5 pr-4">Survey & Location</th>
-                  <th className="py-2.5 pr-4">Owner</th>
-                  <th className="py-2.5 pr-4">Status</th>
-                  <th className="py-2.5 pr-4">Confidentiality</th>
+                  <th className="py-2.5 pr-3">Venue & Area</th>
+                  <th className="py-2.5 pr-3">Type</th>
+                  <th className="py-2.5 pr-3">Capacity / Parking</th>
+                  <th className="py-2.5 pr-3">Latest Estimate</th>
+                  <th className="py-2.5 pr-3">Negotiation</th>
+                  <th className="py-2.5 pr-3">Status</th>
                   <th className="py-2.5 text-right">Profile</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filtered.map((s) => (
-                  <tr key={s.id} className="hover:bg-muted/40">
-                    <td className="py-3 pr-4 font-mono text-xs font-medium">{s.referenceNo}</td>
-                    <td className="py-3 pr-4">
-                      <div className="font-medium">{s.title}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {s.locationName} • {s.city}, {s.country}
-                      </div>
-                    </td>
-                    <td className="py-3 pr-4 text-xs">{s.ownerName}</td>
-                    <td className="py-3 pr-4">
-                      <Badge variant="outline">{s.status}</Badge>
-                    </td>
-                    <td className="py-3 pr-4">
-                      <Badge
-                        variant={
-                          s.confidentiality === "HIGHLY_CONFIDENTIAL"
-                            ? "destructive"
-                            : s.confidentiality === "CONFIDENTIAL"
-                              ? "warning"
-                              : "secondary"
-                        }
-                      >
-                        {s.confidentiality}
-                      </Badge>
-                    </td>
-                    <td className="py-3 text-right">
-                      <Link
-                        href={`/surveys/${s.id}`}
-                        className="text-xs font-medium text-primary hover:underline"
-                      >
-                        Open Profile →
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+                {filtered.map((s) => {
+                  const meets8k = (s.seatingCapacity ?? 0) >= 8000;
+                  return (
+                    <tr key={s.id} className="hover:bg-muted/40">
+                      <td className="py-3 pr-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[11px] text-primary">{s.referenceNo}</span>
+                          <span className="font-medium">{s.title}</span>
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {s.locationName} • {s.city}
+                          {s.distanceFromAirportKm ? ` • ${s.distanceFromAirportKm} km from Airport` : ""}
+                        </div>
+                      </td>
+                      <td className="py-3 pr-3">
+                        <Badge
+                          variant={
+                            s.venueType === "OUTDOOR"
+                              ? "success"
+                              : s.venueType === "HYBRID"
+                                ? "secondary"
+                                : "default"
+                          }
+                        >
+                          {s.venueType}
+                        </Badge>
+                      </td>
+                      <td className="py-3 pr-3 text-xs">
+                        {s.seatingCapacity ? (
+                          <div className={meets8k ? "font-semibold text-emerald-700" : "font-medium"}>
+                            {s.seatingCapacity.toLocaleString()} pax {meets8k ? "✓" : ""}
+                          </div>
+                        ) : (
+                          <div className="text-muted-foreground">Capacity TBD</div>
+                        )}
+                        <div className="text-muted-foreground">
+                          Parking: {s.parkingCapacity ? `${s.parkingCapacity} vehicles` : "TBD"}
+                        </div>
+                      </td>
+                      <td className="py-3 pr-3 font-mono text-xs">
+                        {s.latestCostLabel ?? <span className="text-muted-foreground">Not estimated</span>}
+                      </td>
+                      <td className="py-3 pr-3 text-xs">
+                        {s.negotiationStage ? (
+                          <Badge variant="outline">{s.negotiationStage}</Badge>
+                        ) : (
+                          <span className="text-muted-foreground">Not started</span>
+                        )}
+                      </td>
+                      <td className="py-3 pr-3">
+                        <Badge variant="outline">{s.status}</Badge>
+                      </td>
+                      <td className="py-3 text-right">
+                        <Link
+                          href={`/surveys/${s.id}`}
+                          className="text-xs font-medium text-primary hover:underline"
+                        >
+                          Open →
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}

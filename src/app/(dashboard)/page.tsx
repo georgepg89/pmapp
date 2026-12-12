@@ -34,6 +34,75 @@ export default async function DashboardHomePage() {
         </div>
       </div>
 
+      {/* Project Kochi 8,000-Attendee Event Readiness Banner */}
+      <Card className="border-primary/20 bg-primary/[0.03]">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle>Project Kochi — Event Readiness (8,000 Attendees)</CardTitle>
+              <CardDescription>
+                Live progress across Indoor/Outdoor Venues, Hotel Room Blocks, and Attendee Activities &amp; Tours
+              </CardDescription>
+            </div>
+            <Badge variant="default">
+              Target: {data.eventReadiness.targetAttendees.toLocaleString()} Attendees
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-3">
+          <Link
+            href="/surveys"
+            className="rounded-md border border-border bg-card p-3.5 transition-colors hover:border-primary/50"
+          >
+            <div className="text-xs text-muted-foreground">Venues Under Evaluation</div>
+            <div className="mt-1 text-lg font-bold">
+              {data.eventReadiness.indoorVenues} Indoor • {data.eventReadiness.outdoorVenues}{" "}
+              Outdoor
+              {data.eventReadiness.hybridVenues > 0
+                ? ` • ${data.eventReadiness.hybridVenues} Hybrid`
+                : ""}
+            </div>
+            <div className="mt-1 text-xs text-primary">Compare venues →</div>
+          </Link>
+
+          <Link
+            href="/hotels"
+            className="rounded-md border border-border bg-card p-3.5 transition-colors hover:border-primary/50"
+          >
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Hotel Stay Coverage ({data.eventReadiness.hotelCount} hotels)</span>
+              <span className="font-semibold text-foreground">
+                {data.eventReadiness.hotelCoveragePercent}%
+              </span>
+            </div>
+            <div className="mt-1 text-lg font-bold">
+              {data.eventReadiness.totalBlockedBeds.toLocaleString()} /{" "}
+              {data.eventReadiness.targetAttendees.toLocaleString()} pax
+            </div>
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-secondary">
+              <div
+                className="h-full bg-primary"
+                style={{ width: `${data.eventReadiness.hotelCoveragePercent}%` }}
+              />
+            </div>
+          </Link>
+
+          <Link
+            href="/activities"
+            className="rounded-md border border-border bg-card p-3.5 transition-colors hover:border-primary/50"
+          >
+            <div className="text-xs text-muted-foreground">
+              Attendee Activities &amp; Kochi Tours
+            </div>
+            <div className="mt-1 text-lg font-bold">
+              {data.eventReadiness.confirmedActivities} Confirmed /{" "}
+              {data.eventReadiness.totalActivities} Planned
+            </div>
+            <div className="mt-1 text-xs text-primary">Coordinate activities →</div>
+          </Link>
+        </CardContent>
+      </Card>
+
       {/* Role-Aware KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {data.persona === "TEAM_MEMBER" ? (

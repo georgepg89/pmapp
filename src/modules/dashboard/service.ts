@@ -34,63 +34,78 @@ export async function getRoleAwareDashboardData(actor: AuthenticatedActor) {
   const surveyScope = buildSurveyScopeWhere(actor, grantedSurveyIds);
   const taskScope = buildTaskScopeWhere(actor, grantedTaskIds);
 
-  const [surveys, tasks, milestones, pendingCostVersions, recentLogs] = await Promise.all([
-    hasPermission(actor, "survey:view")
-      ? prisma.survey.findMany({
-          where: surveyScope,
-          select: {
-            id: true,
-            referenceNo: true,
-            title: true,
-            status: true,
-            priority: true,
-            costEstimates: {
-              where: { deletedAt: null },
-              select: {
-                currency: true,
-                versions: {
-                  orderBy: { versionNumber: "desc" },
-                  take: 1,
-                  select: { grandTotalAmount: true, status: true },
+  const [surveys, tasks, milestones, pendingCostVersions, recentLogs, hotels, activities] =
+    await Promise.all([
+      hasPermission(actor, "survey:view")
+        ? prisma.survey.findMany({
+            where: surveyScope,
+            select: {
+              id: true,
+              referenceNo: true,
+              title: true,
+              venueType: true,
+              seatingCapacity: true,
+              status: true,
+              priority: true,
+              costEstimates: {
+                where: { deletedAt: null },
+                select: {
+                  currency: true,
+                  versions: {
+                    orderBy: { versionNumber: "desc" },
+                    take: 1,
+                    select: { grandTotalAmount: true, status: true },
+                  },
                 },
               },
             },
-          },
-        })
-      : Promise.resolve([]),
-    hasPermission(actor, "task:view")
-      ? prisma.task.findMany({
-          where: taskScope,
-          select: {
-            id: true,
-            referenceNo: true,
-            title: true,
-            status: true,
-            priority: true,
-            dueDate: true,
-            assignments: { select: { userId: true } },
-          },
-        })
-      : Promise.resolve([]),
-    hasPermission(actor, "survey:view")
-      ? prisma.projectMilestone.findMany({
-          where: { deletedAt: null, survey: surveyScope },
-          select: { id: true, title: true, status: true, dueDate: true },
-        })
-      : Promise.resolve([]),
-    hasPermission(actor, "cost:view")
-      ? prisma.costEstimateVersion.count({
-          where: { status: "SUBMITTED", estimate: { deletedAt: null, survey: surveyScope } },
-        })
-      : Promise.resolve(0),
-    hasPermission(actor, "audit:view")
-      ? prisma.activityLog.findMany({
-          take: 10,
-          orderBy: { createdAt: "desc" },
-          include: { user: { select: { fullName: true, loginId: true } } },
-        })
-      : Promise.resolve([]),
-  ]);
+          })
+        : Promise.resolve([]),
+      hasPermission(actor, "task:view")
+        ? prisma.task.findMany({
+            where: taskScope,
+            select: {
+              id: true,
+              referenceNo: true,
+              title: true,
+              status: true,
+              priority: true,
+              dueDate: true,
+              assignments: { select: { userId: true } },
+            },
+          })
+        : Promise.resolve([]),
+      hasPermission(actor, "survey:view")
+        ? prisma.projectMilestone.findMany({
+            where: { deletedAt: null, survey: surveyScope },
+            select: { id: true, title: true, status: true, dueDate: true },
+          })
+        : Promise.resolve([]),
+      hasPermission(actor, "cost:view")
+        ? prisma.costEstimateVersion.count({
+            where: { status: "SUBMITTED", estimate: { deletedAt: null, survey: surveyScope } },
+          })
+        : Promise.resolve(0),
+      hasPermission(actor, "audit:view")
+        ? prisma.activityLog.findMany({
+            take: 10,
+            orderBy: { createdAt: "desc" },
+            include: { user: { select: { fullName: true, loginId: true } } },
+          })
+        : Promise.resolve([]),
+      hasPermission(actor, "survey:view")
+        ? prisma.hotel.findMany({
+            where: { deletedAt: null, status: { not: "REJECTED" } },
+            select: { blockedRooms: true, guestsPerRoom: true, status: true },
+          })
+        : Promise.resolve([]),
+      hasPermission(actor, "survey:view")
+        ? prisma.eventActivity.findMany({
+            where: { deletedAt: null, status: { not: "CANCELLED" } },
+            select: { status: true, expectedAttendees: true },
+          })
+        : Promise.resolve([]),
+    ]);
 
   const surveyStatusCounts = new Map<string, number>();
   const currencyTotals = new Map<string, Prisma.Decimal>();
@@ -128,8 +143,34 @@ export async function getRoleAwareDashboardData(actor: AuthenticatedActor) {
     (m) => m.status === "DELAYED" || (m.status !== "COMPLETED" && m.dueDate < startOfToday)
   ).length;
 
+  const targetAttendees = 8000;
+  const totalBlockedBeds = hotels.reduce(
+    (sum, h) => sum + h.blockedRooms * h.guestsPerRoom,
+    0
+  );
+  const indoorVenues = surveys.filter((s) => s.venueType === "INDOOR").length;
+  const outdoorVenues = surveys.filter((s) => s.venueType === "OUTDOOR").length;
+  const hybridVenues = surveys.filter((s) => s.venueType === "HYBRID").length;
+  const confirmedActivities = activities.filter(
+    (a) => a.status === "CONFIRMED" || a.status === "COMPLETED"
+  ).length;
+
   return {
     persona,
+    eventReadiness: {
+      targetAttendees,
+      indoorVenues,
+      outdoorVenues,
+      hybridVenues,
+      hotelCount: hotels.length,
+      totalBlockedBeds,
+      hotelCoveragePercent: Math.min(
+        100,
+        Math.round((totalBlockedBeds / targetAttendees) * 100)
+      ),
+      totalActivities: activities.length,
+      confirmedActivities,
+    },
     kpis: {
       totalSurveys: surveys.length,
       activeSurveys: surveys.filter(

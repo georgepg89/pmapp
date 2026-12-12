@@ -24,21 +24,33 @@ export default async function SurveysPage() {
     <SurveysListClient
       canCreate={hasPermission(actor, "survey:create")}
       teamMembers={teamMembers}
-      surveys={surveys.map((s) => ({
-        id: s.id,
-        referenceNo: s.referenceNo,
-        title: s.title,
-        locationName: s.locationName,
-        city: s.city,
-        country: s.country,
-        surveyDate: s.surveyDate.toISOString(),
-        status: s.status,
-        priority: s.priority,
-        confidentiality: s.confidentiality,
-        ownerName: s.owner.fullName,
-        checklistCount: s._count.checklistResponses,
-        taskCount: s._count.tasks,
-      }))}
+      surveys={surveys.map((s) => {
+        const est = s.costEstimates[0];
+        const ver = est?.versions[0];
+        return {
+          id: s.id,
+          referenceNo: s.referenceNo,
+          title: s.title,
+          locationName: s.locationName,
+          city: s.city,
+          country: s.country,
+          venueType: s.venueType,
+          seatingCapacity: s.seatingCapacity,
+          parkingCapacity: s.parkingCapacity,
+          distanceFromAirportKm: s.distanceFromAirportKm
+            ? s.distanceFromAirportKm.toString()
+            : null,
+          surveyDate: s.surveyDate.toISOString(),
+          status: s.status,
+          priority: s.priority,
+          confidentiality: s.confidentiality,
+          ownerName: s.owner.fullName,
+          latestCostLabel: ver ? `${est.currency} ${ver.grandTotalAmount.toFixed(0)}` : null,
+          negotiationStage: s.negotiationThreads[0]?.currentStage ?? null,
+          checklistCount: s._count.checklistResponses,
+          taskCount: s._count.tasks,
+        };
+      })}
     />
   );
 }

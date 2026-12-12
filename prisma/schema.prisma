@@ -137,6 +137,53 @@ enum ConfidentialEntityType {
   NEGOTIATION_ENTRY
   TASK
   WEEKLY_REPORT
+  HOTEL
+  EVENT_ACTIVITY
+}
+
+enum VenueType {
+  INDOOR
+  OUTDOOR
+  HYBRID
+}
+
+enum HotelCategory {
+  FIVE_STAR
+  FOUR_STAR
+  THREE_STAR
+  RESORT
+  SERVICE_APARTMENT
+  BUDGET
+}
+
+enum HotelStatus {
+  SHORTLISTED
+  SITE_VISITED
+  PROPOSAL_RECEIVED
+  NEGOTIATING
+  BLOCKED
+  CONFIRMED
+  REJECTED
+}
+
+enum ActivityType {
+  TOURIST_ATTRACTION
+  CULTURAL_PROGRAM
+  EXCURSION
+  TRANSPORT_SHUTTLE
+  DINING_GALA
+  VIP_HOSPITALITY
+  WELLNESS_LEISURE
+  OTHER
+}
+
+enum ActivityStatus {
+  PLANNED
+  VENDOR_CONTACTED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
 }
 
 // ============================================================================
@@ -206,6 +253,9 @@ model User {
   activityLogs                ActivityLog[]
   weeklyReportsGenerated      WeeklyReport[]
   reportExportsRequested      ReportGenerationHistory[]
+  hotelsCreated               Hotel[]                     @relation("HotelCreator")
+  activitiesCoordinated       EventActivity[]             @relation("ActivityCoordinator")
+  activitiesCreated           EventActivity[]             @relation("ActivityCreator")
 
   @@index([isActive, fullName])
   @@index([department])
@@ -370,9 +420,13 @@ model Survey {
   city              String               @db.VarChar(120)
   state             String?              @db.VarChar(120)
   country           String               @db.VarChar(120)
-  latitude          Decimal?             @db.Decimal(10, 7)
-  longitude         Decimal?             @db.Decimal(10, 7)
-  surveyDate        DateTime
+  latitude              Decimal?             @db.Decimal(10, 7)
+  longitude             Decimal?             @db.Decimal(10, 7)
+  venueType             VenueType            @default(INDOOR)
+  seatingCapacity       Int?
+  parkingCapacity       Int?
+  distanceFromAirportKm Decimal?             @db.Decimal(6, 2)
+  surveyDate            DateTime
   ownerId           String               @db.Uuid
   status            SurveyStatus         @default(DRAFT)
   priority          PriorityLevel        @default(MEDIUM)
@@ -965,4 +1019,73 @@ model ReportGenerationHistory {
   requestedBy User         @relation(fields: [requestedById], references: [id], onDelete: Restrict)
 
   @@index([reportId, createdAt(sort: Desc)])
+}
+
+// ============================================================================
+// KOCHI EVENT ACCOMMODATION (HOTELS) & ATTENDEE ACTIVITIES / TOURS
+// ============================================================================
+
+model Hotel {
+  id                    String               @id @default(uuid()) @db.Uuid
+  name                  String               @db.VarChar(200)
+  category              HotelCategory        @default(FOUR_STAR)
+  area                  String               @db.VarChar(150)
+  address               String               @db.VarChar(300)
+  distanceToVenueKm     Decimal?             @db.Decimal(6, 2)
+  totalRooms            Int                  @default(0)
+  blockedRooms          Int                  @default(0)
+  guestsPerRoom         Int                  @default(2)
+  nights                Int                  @default(3)
+  ratePerNight          Decimal              @default(0) @db.Decimal(18, 2)
+  gstPercent            Decimal              @default(12) @db.Decimal(5, 2)
+  currency              String               @default("INR") @db.VarChar(10)
+  mealPlan              String               @default("CP (Breakfast Included)") @db.VarChar(64)
+  checkInDate           DateTime?
+  checkOutDate          DateTime?
+  contactPerson         String?              @db.VarChar(150)
+  contactPhone          String?              @db.VarChar(64)
+  contactEmail          String?              @db.VarChar(255)
+  status                HotelStatus          @default(SHORTLISTED)
+  notes                 String?              @db.Text
+  confidentiality       ConfidentialityLevel @default(INTERNAL)
+  createdById           String               @db.Uuid
+  deletedAt             DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  createdBy User @relation("HotelCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([status, deletedAt])
+  @@index([area, category])
+}
+
+model EventActivity {
+  id                String               @id @default(uuid()) @db.Uuid
+  title             String               @db.VarChar(200)
+  activityType      ActivityType         @default(TOURIST_ATTRACTION)
+  location          String               @db.VarChar(200)
+  description       String?              @db.Text
+  scheduledDate     DateTime?
+  timeSlot          String?              @db.VarChar(80)
+  capacity          Int                  @default(100)
+  expectedAttendees Int                  @default(0)
+  vendorName        String?              @db.VarChar(180)
+  vendorContact     String?              @db.VarChar(150)
+  estimatedCost     Decimal              @default(0) @db.Decimal(18, 2)
+  currency          String               @default("INR") @db.VarChar(10)
+  transportRequired Boolean              @default(true)
+  transportNotes    String?              @db.Text
+  coordinatorId     String?              @db.Uuid
+  status            ActivityStatus       @default(PLANNED)
+  confidentiality   ConfidentialityLevel @default(INTERNAL)
+  createdById       String               @db.Uuid
+  deletedAt         DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  coordinator User? @relation("ActivityCoordinator", fields: [coordinatorId], references: [id], onDelete: SetNull)
+  createdBy   User  @relation("ActivityCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([status, activityType, deletedAt])
+  @@index([scheduledDate])
 }

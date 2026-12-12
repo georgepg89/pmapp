@@ -5,6 +5,7 @@ import {
   Prisma,
   PriorityLevel,
   SurveyStatus,
+  VenueType,
 } from "@prisma/client";
 import { nextReferenceNumber, prisma } from "@/lib/db/prisma";
 import type { AuthenticatedActor } from "@/lib/auth/session";
@@ -112,11 +113,34 @@ export async function listSurveys(
       locationName: true,
       city: true,
       country: true,
+      venueType: true,
+      seatingCapacity: true,
+      parkingCapacity: true,
+      distanceFromAirportKm: true,
       surveyDate: true,
       status: true,
       priority: true,
       confidentiality: true,
       owner: { select: { id: true, fullName: true, loginId: true } },
+      costEstimates: {
+        where: { deletedAt: null },
+        take: 1,
+        orderBy: { updatedAt: "desc" },
+        select: {
+          currency: true,
+          versions: {
+            orderBy: { versionNumber: "desc" },
+            take: 1,
+            select: { grandTotalAmount: true, status: true },
+          },
+        },
+      },
+      negotiationThreads: {
+        where: { deletedAt: null },
+        take: 1,
+        orderBy: { updatedAt: "desc" },
+        select: { currentStage: true },
+      },
       _count: {
         select: {
           assignments: true,
@@ -340,6 +364,10 @@ export async function createSurvey(
     country: string;
     latitude?: number | null;
     longitude?: number | null;
+    venueType?: VenueType;
+    seatingCapacity?: number | null;
+    parkingCapacity?: number | null;
+    distanceFromAirportKm?: number | null;
     surveyDate: Date;
     ownerId?: string;
     priority: PriorityLevel;
@@ -367,6 +395,13 @@ export async function createSurvey(
         country: input.country,
         latitude: input.latitude != null ? new Prisma.Decimal(input.latitude) : null,
         longitude: input.longitude != null ? new Prisma.Decimal(input.longitude) : null,
+        venueType: input.venueType ?? "INDOOR",
+        seatingCapacity: input.seatingCapacity ?? null,
+        parkingCapacity: input.parkingCapacity ?? null,
+        distanceFromAirportKm:
+          input.distanceFromAirportKm != null
+            ? new Prisma.Decimal(input.distanceFromAirportKm)
+            : null,
         surveyDate: input.surveyDate,
         ownerId,
         status: "DRAFT",
@@ -422,6 +457,10 @@ export async function updateSurvey(
     country: string;
     latitude?: number | null;
     longitude?: number | null;
+    venueType?: VenueType;
+    seatingCapacity?: number | null;
+    parkingCapacity?: number | null;
+    distanceFromAirportKm?: number | null;
     surveyDate: Date;
     ownerId: string;
     status: SurveyStatus;
@@ -470,6 +509,13 @@ export async function updateSurvey(
         country: input.country,
         latitude: input.latitude != null ? new Prisma.Decimal(input.latitude) : null,
         longitude: input.longitude != null ? new Prisma.Decimal(input.longitude) : null,
+        venueType: input.venueType ?? "INDOOR",
+        seatingCapacity: input.seatingCapacity ?? null,
+        parkingCapacity: input.parkingCapacity ?? null,
+        distanceFromAirportKm:
+          input.distanceFromAirportKm != null
+            ? new Prisma.Decimal(input.distanceFromAirportKm)
+            : null,
         surveyDate: input.surveyDate,
         ownerId: input.ownerId,
         status: input.status,
