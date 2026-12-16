@@ -290,7 +290,7 @@ async function main() {
     });
   }
 
-  const adminLoginId = process.env.BOOTSTRAP_ADMIN_LOGIN_ID || "ADMIN-001";
+  const adminLoginId = process.env.BOOTSTRAP_ADMIN_LOGIN_ID || "admin";
   const adminEmail = process.env.BOOTSTRAP_ADMIN_EMAIL || "admin@company.local";
   const adminName = process.env.BOOTSTRAP_ADMIN_NAME || "ADMIN";
   const adminPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD;
