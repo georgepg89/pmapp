@@ -12,6 +12,42 @@ export async function listUserNotifications(actor: AuthenticatedActor) {
   });
 }
 
+export async function getUnreadNotificationsSummary(
+  actor: AuthenticatedActor,
+  limit = 10
+) {
+  const [unreadCount, items] = await Promise.all([
+    prisma.notification.count({
+      where: { recipientId: actor.userId, isRead: false },
+    }),
+    prisma.notification.findMany({
+      where: { recipientId: actor.userId, isRead: false },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      select: {
+        id: true,
+        type: true,
+        title: true,
+        message: true,
+        actionUrl: true,
+        createdAt: true,
+      },
+    }),
+  ]);
+
+  return {
+    unreadCount,
+    items: items.map((n) => ({
+      id: n.id,
+      type: n.type,
+      title: n.title,
+      message: n.message,
+      actionUrl: n.actionUrl,
+      createdAt: n.createdAt.toISOString(),
+    })),
+  };
+}
+
 export async function markNotificationRead(
   actor: AuthenticatedActor,
   notificationId: string

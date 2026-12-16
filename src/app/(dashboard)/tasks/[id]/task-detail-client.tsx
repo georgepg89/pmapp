@@ -95,6 +95,12 @@ export function TaskDetailClient({
     }
     setCommentBody("");
     setIsClarification(false);
+    setFeedback({
+      type: "ok",
+      text: isClarification
+        ? "Urgent query posted — ICC, ICCA & ADMIN have been alerted to assist."
+        : "Query/comment posted — ICC, ICCA and task members have been notified.",
+    });
     router.refresh();
   }
 
@@ -248,7 +254,10 @@ export function TaskDetailClient({
 
         <Card>
           <CardHeader>
-            <CardTitle>Task Discussions & Clarifications</CardTitle>
+            <CardTitle>Task Queries, Discussions &amp; ICC/ICCA Help</CardTitle>
+            <CardDescription>
+              Any query or comment posted here automatically alerts ICC &amp; ICCA so they can assist.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {permSet.has("task:update_progress") && (
@@ -257,21 +266,21 @@ export function TaskDetailClient({
                   required
                   rows={2}
                   className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm"
-                  placeholder="Add comment or request clarification..."
+                  placeholder="Ask a query about this task or post an update (ICC & ICCA will be alerted)..."
                   value={commentBody}
                   onChange={(e) => setCommentBody(e.target.value)}
                 />
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-1.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-xs font-medium text-amber-800">
                     <input
                       type="checkbox"
                       checked={isClarification}
                       onChange={(e) => setIsClarification(e.target.checked)}
                     />
-                    Flag as clarification request
+                    Flag as urgent query / request assistance from ICC &amp; ICCA
                   </label>
                   <Button type="submit" size="sm">
-                    Post Comment
+                    Send Query / Comment
                   </Button>
                 </div>
               </form>

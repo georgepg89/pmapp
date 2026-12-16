@@ -35,6 +35,67 @@ export default async function DashboardHomePage() {
         </div>
       </div>
 
+      {/* Actionable Unread Alerts & Task Queries */}
+      {data.unreadAlerts.length > 0 && (
+        <Card className="border-amber-300 bg-amber-50/50">
+          <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <div>
+              <CardTitle className="text-base text-amber-950">
+                Unread Alerts &amp; Task Queries ({data.unreadAlerts.length})
+              </CardTitle>
+              <CardDescription className="text-amber-900/80">
+                New task assignments and team queries awaiting your attention or assistance.
+              </CardDescription>
+            </div>
+            <Link
+              href="/notifications"
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              View all alerts →
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {data.unreadAlerts.slice(0, 5).map((alert) => {
+              const isQueryAlert = alert.type === "TASK_QUERY_ALERT";
+              const isNewTask = alert.type === "TASK_ASSIGNED";
+              return (
+                <div
+                  key={alert.id}
+                  className="flex flex-col justify-between gap-2 rounded-md border border-amber-200 bg-card px-3.5 py-2.5 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isQueryAlert ? (
+                        <Badge variant="warning">Query Alert</Badge>
+                      ) : isNewTask ? (
+                        <Badge variant="default">New Task</Badge>
+                      ) : (
+                        <Badge variant="outline">{alert.type.replace(/_/g, " ")}</Badge>
+                      )}
+                      <span className="text-sm font-semibold">{alert.title}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{alert.message}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {alert.createdAt.slice(0, 16).replace("T", " ")}
+                    </span>
+                    {alert.actionUrl && (
+                      <Link
+                        href={alert.actionUrl}
+                        className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                      >
+                        {isQueryAlert ? "Assist →" : "Open →"}
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Project Kochi 10,000-Attendee Event Readiness Banner */}
       <Card className="border-primary/20 bg-primary/[0.03]">
         <CardHeader className="pb-3">

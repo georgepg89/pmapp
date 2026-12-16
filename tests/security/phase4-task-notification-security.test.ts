@@ -5,16 +5,27 @@ import type { AuthenticatedActor } from "@/lib/auth/session";
 import { buildSafeEmailContent } from "@/lib/email/resend";
 
 const mockPrisma = vi.hoisted(() => ({
+  user: {
+    findMany: vi.fn(),
+  },
   task: {
+    create: vi.fn(),
     findUnique: vi.fn(),
     update: vi.fn(),
   },
+  taskAssignment: {
+    createMany: vi.fn(),
+  },
   taskUpdate: {
+    create: vi.fn(),
+  },
+  taskComment: {
     create: vi.fn(),
   },
   notification: {
     findUnique: vi.fn(),
     create: vi.fn(),
+    createMany: vi.fn(),
   },
   notificationDeliveryLog: {
     findUnique: vi.fn(),
@@ -31,7 +42,12 @@ vi.mock("@/lib/db/prisma", () => ({
   nextReferenceNumber: vi.fn().mockResolvedValue("TSK-2026-0001"),
 }));
 
-import { postTaskUpdate, reopenCompletedTask } from "@/modules/tasks/service";
+import {
+  addTaskComment,
+  createTask,
+  postTaskUpdate,
+  reopenCompletedTask,
+} from "@/modules/tasks/service";
 import { dispatchDeduplicatedReminder } from "@/modules/notifications/service";
 
 function makeActor(overrides: Partial<AuthenticatedActor> = {}): AuthenticatedActor {
@@ -55,6 +71,9 @@ describe("Phase 4 Task Lifecycle & Confidential Notification Security", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockPrisma.activityLog.create.mockResolvedValue({});
+    mockPrisma.user.findMany.mockResolvedValue([]);
+    mockPrisma.notification.createMany.mockResolvedValue({ count: 0 });
+    mockPrisma.taskAssignment.createMany.mockResolvedValue({ count: 0 });
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: typeof mockPrisma) => unknown) =>
       cb(mockPrisma)
     );
@@ -127,5 +146,148 @@ describe("Phase 4 Task Lifecycle & Confidential Notification Security", () => {
 
     expect(result.created).toBe(false);
     expect(mockPrisma.notification.create).not.toHaveBeenCalled();
+  });
+
+  it("notifies assigned users immediately when a task is created", async () => {
+    const iccActor = makeActor({
+      userId: "user-icc",
+      roles: ["ICC"],
+      permissions: new Set(["task:create", "task:assign", "task:view"]),
+    });
+
+    mockPrisma.task.create.mockResolvedValue({
+      id: "task-new-1",
+      referenceNo: "TSK-2026-0001",
+      title: "Coordinate Bolgatty Parking Plan",
+      confidentiality: "INTERNAL",
+    });
+
+    await createTask(
+      iccActor,
+      {
+        title: "Coordinate Bolgatty Parking Plan",
+        priority: "HIGH",
+        confidentiality: "INTERNAL",
+        assigneeIds: ["user-cn-1", "user-rc-1"],
+      },
+      {}
+    );
+
+    expect(mockPrisma.notification.createMany).toHaveBeenCalledTimes(1);
+    const callArg = mockPrisma.notification.createMany.mock.calls[0]![0] as {
+      data: Array<{ recipientId: string; type: string; actionUrl: string }>;
+    };
+    expect(callArg.data).toHaveLength(2);
+    expect(callArg.data.map((n) => n.recipientId)).toEqual(["user-cn-1", "user-rc-1"]);
+    expect(callArg.data[0]?.type).toBe("TASK_ASSIGNED");
+    expect(callArg.data[0]?.actionUrl).toBe("/tasks/task-new-1");
+  });
+
+  it("alerts ICC, ICCA, and ADMIN when an assigned user posts a task query", async () => {
+    const assignee = makeActor({
+      userId: "user-cn-1",
+      fullName: "Arun CN",
+      roles: ["CN"],
+      permissions: new Set(["task:view", "task:update_progress"]),
+    });
+
+    mockPrisma.task.findUnique.mockResolvedValue({
+      id: "task-q-1",
+      referenceNo: "TSK-2026-0009",
+      title: "Book 300 Hotel Rooms at Marine Drive",
+      status: "IN_PROGRESS",
+      createdById: "user-admin",
+      confidentiality: "INTERNAL",
+      assignments: [{ userId: "user-cn-1" }],
+      survey: null,
+    });
+
+    mockPrisma.taskComment.create.mockResolvedValue({
+      id: "comment-1",
+      taskId: "task-q-1",
+      body: "Hotel asks for 30% advance today. Please advise.",
+      isClarificationRequest: true,
+    });
+
+    mockPrisma.user.findMany.mockResolvedValue([
+      { id: "user-icc-1" },
+      { id: "user-icca-1" },
+      { id: "user-admin" },
+    ]);
+
+    await addTaskComment(
+      assignee,
+      {
+        taskId: "task-q-1",
+        body: "Hotel asks for 30% advance today. Please advise.",
+        isClarificationRequest: true,
+        confidentiality: "INTERNAL",
+      },
+      {}
+    );
+
+    expect(mockPrisma.notification.createMany).toHaveBeenCalledTimes(1);
+    const createdNotifs = (
+      mockPrisma.notification.createMany.mock.calls[0]![0] as {
+        data: Array<{ recipientId: string; type: string; title: string; message: string }>;
+      }
+    ).data;
+    const recipientIds = createdNotifs.map((n) => n.recipientId);
+    expect(recipientIds).toContain("user-icc-1");
+    expect(recipientIds).toContain("user-icca-1");
+    expect(recipientIds).toContain("user-admin");
+    expect(recipientIds).not.toContain("user-cn-1");
+    expect(createdNotifs[0]?.type).toBe("TASK_QUERY_ALERT");
+    expect(createdNotifs[0]?.title).toContain("TSK-2026-0009");
+    expect(createdNotifs[0]?.message).toContain("30% advance");
+  });
+
+  it("redacts confidential task query text from ICC/ICCA alert payload", async () => {
+    const assignee = makeActor({
+      userId: "user-cn-1",
+      fullName: "Arun CN",
+      roles: ["CN"],
+      permissions: new Set(["task:view", "task:update_progress"]),
+    });
+
+    mockPrisma.task.findUnique.mockResolvedValue({
+      id: "task-sec-1",
+      referenceNo: "TSK-2026-0010",
+      title: "VIP Keynote Fee Negotiation",
+      status: "IN_PROGRESS",
+      createdById: "user-admin",
+      confidentiality: "CONFIDENTIAL",
+      assignments: [{ userId: "user-cn-1" }],
+      survey: null,
+    });
+
+    mockPrisma.taskComment.create.mockResolvedValue({
+      id: "comment-sec-1",
+      taskId: "task-sec-1",
+      body: "Secret speaker fee is INR 45 Lakhs",
+      isClarificationRequest: true,
+    });
+
+    mockPrisma.user.findMany.mockResolvedValue([{ id: "user-icc-1" }, { id: "user-icca-1" }]);
+
+    await addTaskComment(
+      assignee,
+      {
+        taskId: "task-sec-1",
+        body: "Secret speaker fee is INR 45 Lakhs",
+        isClarificationRequest: true,
+        confidentiality: "CONFIDENTIAL",
+      },
+      {}
+    );
+
+    const createdNotifs = (
+      mockPrisma.notification.createMany.mock.calls[0]![0] as {
+        data: Array<{ title: string; message: string }>;
+      }
+    ).data;
+    expect(createdNotifs[0]?.title).not.toContain("VIP Keynote");
+    expect(createdNotifs[0]?.message).not.toContain("45 Lakhs");
+    expect(createdNotifs[0]?.message).toContain("confidential task");
   });
 });

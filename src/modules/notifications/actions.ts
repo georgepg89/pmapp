@@ -29,6 +29,7 @@ export async function markNotificationReadAction(
     const actor = await requireSession();
     await markNotificationRead(actor, z.string().uuid().parse(id));
     revalidatePath("/notifications");
+    revalidatePath("/");
     return actionSuccess({ read: true });
   } catch (err) {
     return mapErrorToActionResult(err);
@@ -42,6 +43,7 @@ export async function markAllNotificationsReadAction(): Promise<
     const actor = await requireSession();
     await markAllNotificationsRead(actor);
     revalidatePath("/notifications");
+    revalidatePath("/");
     return actionSuccess({ readAll: true });
   } catch (err) {
     return mapErrorToActionResult(err);

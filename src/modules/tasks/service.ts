@@ -367,6 +367,54 @@ export async function postTaskUpdate(
       },
       tx
     );
+
+    // Notify creator, other assignees, and ICC/ICCA when status changes or user requests response/review
+    const notifyIds = new Set<string>([
+      existing.createdById,
+      ...existing.assignments.map((a) => a.userId),
+    ]);
+    if (nextStatus === "AWAITING_RESPONSE" || nextStatus === "UNDER_REVIEW") {
+      const coordinators = await tx.user.findMany({
+        where: {
+          isActive: true,
+          rolesAssigned: {
+            some: {
+              role: { code: { in: ["ICC", "ICCA", "SUPER_ADMIN"] }, isActive: true },
+            },
+          },
+        },
+        select: { id: true },
+      });
+      for (const c of coordinators) notifyIds.add(c.id);
+    }
+    notifyIds.delete(actor.userId);
+
+    if (notifyIds.size > 0) {
+      const isRestricted =
+        existing.confidentiality === "CONFIDENTIAL" ||
+        existing.confidentiality === "HIGHLY_CONFIDENTIAL";
+      const timestampKey = Date.now();
+      await tx.notification.createMany({
+        data: Array.from(notifyIds).map((recipientId) => ({
+          recipientId,
+          type:
+            nextStatus === "AWAITING_RESPONSE"
+              ? "TASK_QUERY_ALERT"
+              : "TASK_PROGRESS_UPDATED",
+          title: isRestricted
+            ? "Confidential task update"
+            : `${nextStatus === "AWAITING_RESPONSE" ? "Response needed" : "Task updated"}: ${existing.referenceNo}`,
+          message: isRestricted
+            ? `${actor.fullName} posted an update on a confidential task.`
+            : `${actor.fullName} updated "${existing.title}" (${nextStatus.replace(/_/g, " ")}): ${input.summary.slice(0, 140)}`,
+          entityType: "TASK",
+          entityId: existing.id,
+          actionUrl: `/tasks/${existing.id}`,
+          dedupeKey: `task-update:${existing.id}:${recipientId}:${timestampKey}`,
+        })),
+        skipDuplicates: true,
+      });
+    }
   });
 }
 
@@ -381,7 +429,7 @@ export async function addTaskComment(
   },
   meta: RequestMetadata
 ) {
-  await assertCanAccessTask(actor, input.taskId, "edit");
+  const existing = await assertCanAccessTask(actor, input.taskId, "edit");
 
   return prisma.$transaction(async (tx) => {
     const comment = await tx.taskComment.create({
@@ -409,6 +457,65 @@ export async function addTaskComment(
       },
       tx
     );
+
+    // Always alert ICC, ICCA, task creator, and assignees when a user posts a query/comment on their task
+    const coordinators = await tx.user.findMany({
+      where: {
+        isActive: true,
+        rolesAssigned: {
+          some: {
+            role: {
+              code: {
+                in: input.isClarificationRequest
+                  ? ["ICC", "ICCA", "SUPER_ADMIN"]
+                  : ["ICC", "ICCA"],
+              },
+              isActive: true,
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    const recipientIds = new Set<string>([
+      existing.createdById,
+      ...existing.assignments.map((a) => a.userId),
+      ...coordinators.map((c) => c.id),
+    ]);
+    recipientIds.delete(actor.userId);
+
+    if (recipientIds.size > 0) {
+      const isRestricted =
+        existing.confidentiality === "CONFIDENTIAL" ||
+        existing.confidentiality === "HIGHLY_CONFIDENTIAL" ||
+        input.confidentiality === "CONFIDENTIAL" ||
+        input.confidentiality === "HIGHLY_CONFIDENTIAL";
+
+      await tx.notification.createMany({
+        data: Array.from(recipientIds).map((recipientId) => ({
+          recipientId,
+          type: input.isClarificationRequest ? "TASK_QUERY_ALERT" : "TASK_COMMENT",
+          title: isRestricted
+            ? input.isClarificationRequest
+              ? "Confidential task query requires assistance"
+              : "New comment on confidential task"
+            : input.isClarificationRequest
+              ? `Task Query / Assistance Needed: ${existing.referenceNo}`
+              : `Task Query / Discussion: ${existing.referenceNo}`,
+          message: isRestricted
+            ? `${actor.fullName} posted a query on a confidential task. Sign in to assist.`
+            : input.isClarificationRequest
+              ? `${actor.fullName} requested assistance on "${existing.title}": ${input.body.slice(0, 160)}`
+              : `${actor.fullName} posted on "${existing.title}": ${input.body.slice(0, 160)}`,
+          entityType: "TASK",
+          entityId: existing.id,
+          actionUrl: `/tasks/${existing.id}`,
+          dedupeKey: `task-comment:${comment.id}:${recipientId}`,
+        })),
+        skipDuplicates: true,
+      });
+    }
 
     return comment;
   });

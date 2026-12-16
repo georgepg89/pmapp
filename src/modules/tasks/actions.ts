@@ -40,6 +40,8 @@ export async function createTaskAction(
     const parsed = createTaskSchema.parse(raw);
     const created = await createTask(actor, parsed, await getMeta());
     revalidatePath("/tasks");
+    revalidatePath("/notifications");
+    revalidatePath("/");
     if (parsed.surveyId) revalidatePath(`/surveys/${parsed.surveyId}`);
     return actionSuccess({ id: created.id, referenceNo: created.referenceNo });
   } catch (err) {
@@ -56,6 +58,8 @@ export async function postTaskUpdateAction(
     await postTaskUpdate(actor, parsed, await getMeta());
     revalidatePath("/tasks");
     revalidatePath(`/tasks/${parsed.taskId}`);
+    revalidatePath("/notifications");
+    revalidatePath("/");
     return actionSuccess({ updated: true });
   } catch (err) {
     return mapErrorToActionResult(err);
@@ -70,6 +74,8 @@ export async function addTaskCommentAction(
     const parsed = addTaskCommentSchema.parse(raw);
     const comment = await addTaskComment(actor, parsed, await getMeta());
     revalidatePath(`/tasks/${parsed.taskId}`);
+    revalidatePath("/notifications");
+    revalidatePath("/");
     return actionSuccess({ id: comment.id });
   } catch (err) {
     return mapErrorToActionResult(err);
@@ -85,6 +91,8 @@ export async function reopenTaskAction(
     await reopenCompletedTask(actor, parsed.taskId, parsed.reason, await getMeta());
     revalidatePath("/tasks");
     revalidatePath(`/tasks/${parsed.taskId}`);
+    revalidatePath("/notifications");
+    revalidatePath("/");
     return actionSuccess({ reopened: true });
   } catch (err) {
     return mapErrorToActionResult(err);

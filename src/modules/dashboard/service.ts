@@ -42,8 +42,16 @@ export async function getRoleAwareDashboardData(actor: AuthenticatedActor) {
   const surveyScope = buildSurveyScopeWhere(actor, grantedSurveyIds);
   const taskScope = buildTaskScopeWhere(actor, grantedTaskIds);
 
-  const [surveys, tasks, milestones, pendingCostVersions, recentLogs, hotels, activities] =
-    await Promise.all([
+  const [
+    surveys,
+    tasks,
+    milestones,
+    pendingCostVersions,
+    recentLogs,
+    hotels,
+    activities,
+    unreadAlerts,
+  ] = await Promise.all([
       hasPermission(actor, "survey:view")
         ? prisma.survey.findMany({
             where: surveyScope,
@@ -113,6 +121,19 @@ export async function getRoleAwareDashboardData(actor: AuthenticatedActor) {
             select: { status: true, expectedAttendees: true },
           })
         : Promise.resolve([]),
+      prisma.notification.findMany({
+        where: { recipientId: actor.userId, isRead: false },
+        orderBy: { createdAt: "desc" },
+        take: 8,
+        select: {
+          id: true,
+          type: true,
+          title: true,
+          message: true,
+          actionUrl: true,
+          createdAt: true,
+        },
+      }),
     ]);
 
   const surveyStatusCounts = new Map<string, number>();
@@ -215,6 +236,14 @@ export async function getRoleAwareDashboardData(actor: AuthenticatedActor) {
       entityType: l.entityType,
       actorName: l.user ? `${l.user.fullName} (${l.user.loginId})` : "System",
       createdAt: l.createdAt.toISOString(),
+    })),
+    unreadAlerts: unreadAlerts.map((n) => ({
+      id: n.id,
+      type: n.type,
+      title: n.title,
+      message: n.message,
+      actionUrl: n.actionUrl,
+      createdAt: n.createdAt.toISOString(),
     })),
   };
 }
