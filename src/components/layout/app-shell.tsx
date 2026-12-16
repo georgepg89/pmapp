@@ -37,6 +37,7 @@ import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
 } from "@/modules/notifications/actions";
+import { MobilePushControl } from "@/components/notifications/mobile-push-card";
 
 export interface ShellNotificationItem {
   id: string;
@@ -412,6 +413,8 @@ export function AppShell({
                       })
                     )}
                   </div>
+
+                  <MobilePushControl variant="compact" />
 
                   <div className="border-t border-border bg-muted/30 px-3.5 py-2 text-center">
                     <Link

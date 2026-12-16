@@ -3,6 +3,7 @@ import { AuthorizationError } from "@/lib/authz/permissions";
 import { DomainConflictError } from "@/lib/actions/result";
 import type { AuthenticatedActor } from "@/lib/auth/session";
 import { buildSafeEmailContent } from "@/lib/email/resend";
+import { buildSafePushPayload } from "@/lib/push/web-push";
 
 const mockPrisma = vi.hoisted(() => ({
   user: {
@@ -30,6 +31,10 @@ const mockPrisma = vi.hoisted(() => ({
   notificationDeliveryLog: {
     findUnique: vi.fn(),
     create: vi.fn(),
+  },
+  pushSubscription: {
+    findMany: vi.fn(),
+    deleteMany: vi.fn(),
   },
   activityLog: {
     create: vi.fn(),
@@ -74,6 +79,7 @@ describe("Phase 4 Task Lifecycle & Confidential Notification Security", () => {
     mockPrisma.user.findMany.mockResolvedValue([]);
     mockPrisma.notification.createMany.mockResolvedValue({ count: 0 });
     mockPrisma.taskAssignment.createMany.mockResolvedValue({ count: 0 });
+    mockPrisma.pushSubscription.findMany.mockResolvedValue([]);
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: typeof mockPrisma) => unknown) =>
       cb(mockPrisma)
     );
@@ -289,5 +295,19 @@ describe("Phase 4 Task Lifecycle & Confidential Notification Security", () => {
     expect(createdNotifs[0]?.title).not.toContain("VIP Keynote");
     expect(createdNotifs[0]?.message).not.toContain("45 Lakhs");
     expect(createdNotifs[0]?.message).toContain("confidential task");
+  });
+
+  it("redacts confidential task details from mobile Web Push lock-screen payloads", () => {
+    const push = buildSafePushPayload({
+      title: "Secret Venue Bid INR 90 Lakhs",
+      body: "Confidential counteroffer received from Bolgatty Palace",
+      url: "/tasks/task-sec-1",
+      confidentiality: "HIGHLY_CONFIDENTIAL",
+    });
+
+    expect(push.title).not.toContain("90 Lakhs");
+    expect(push.body).not.toContain("Bolgatty");
+    expect(push.title).toContain("Confidential Alert");
+    expect(push.url).toBe("/tasks/task-sec-1");
   });
 });

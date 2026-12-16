@@ -13,6 +13,7 @@ import {
   markNotificationReadAction,
   updateNotificationPreferenceAction,
 } from "@/modules/notifications/actions";
+import { MobilePushControl } from "@/components/notifications/mobile-push-card";
 
 export function NotificationsClient({
   notifications,
@@ -82,6 +83,8 @@ export function NotificationsClient({
           <CheckCheck className="h-4 w-4" /> Mark All Read
         </Button>
       </div>
+
+      <MobilePushControl variant="card" />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <Card>

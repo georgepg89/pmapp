@@ -19,6 +19,7 @@ import { recordActivityLog } from "@/lib/audit/logger";
 import { DomainConflictError, DomainNotFoundError } from "@/lib/actions/result";
 import { assertCanAccessSurvey } from "@/modules/surveys/service";
 import type { RequestMetadata } from "@/modules/users/service";
+import { sendPushToUsers } from "@/lib/push/web-push";
 
 export async function assertCanAccessTask(
   actor: AuthenticatedActor,
@@ -227,7 +228,9 @@ export async function createTask(
     assertPermission(actor, "task:assign");
   }
 
-  return prisma.$transaction(async (tx) => {
+  const uniqueAssignees = Array.from(new Set(input.assigneeIds));
+
+  const created = await prisma.$transaction(async (tx) => {
     const referenceNo = await nextReferenceNumber(tx, "TSK");
     const status: TaskStatus = input.assigneeIds.length > 0 ? "ASSIGNED" : "OPEN";
 
@@ -249,7 +252,6 @@ export async function createTask(
       select: { id: true, referenceNo: true, title: true, confidentiality: true },
     });
 
-    const uniqueAssignees = Array.from(new Set(input.assigneeIds));
     if (uniqueAssignees.length > 0) {
       await tx.taskAssignment.createMany({
         data: uniqueAssignees.map((userId, index) => ({
@@ -302,6 +304,18 @@ export async function createTask(
 
     return task;
   });
+
+  if (uniqueAssignees.length > 0) {
+    await sendPushToUsers(uniqueAssignees, {
+      title: `New Task Assigned: ${created.referenceNo}`,
+      body: `You have been assigned to "${created.title}".`,
+      url: `/tasks/${created.id}`,
+      tag: `task-assigned-${created.id}`,
+      confidentiality: created.confidentiality,
+    }).catch(() => {});
+  }
+
+  return created;
 }
 
 export async function postTaskUpdate(
@@ -329,7 +343,7 @@ export async function postTaskUpdate(
 
   const nextStatus = input.newStatus ?? existing.status;
 
-  await prisma.$transaction(async (tx) => {
+  const pushRecipientIds = await prisma.$transaction(async (tx) => {
     await tx.taskUpdate.create({
       data: {
         taskId: existing.id,
@@ -415,7 +429,19 @@ export async function postTaskUpdate(
         skipDuplicates: true,
       });
     }
+
+    return Array.from(notifyIds);
   });
+
+  if (pushRecipientIds.length > 0) {
+    await sendPushToUsers(pushRecipientIds, {
+      title: `${nextStatus === "AWAITING_RESPONSE" ? "Response Needed" : "Task Updated"}: ${existing.referenceNo}`,
+      body: `${actor.fullName}: ${input.summary.slice(0, 160)}`,
+      url: `/tasks/${existing.id}`,
+      tag: `task-update-${existing.id}`,
+      confidentiality: existing.confidentiality,
+    }).catch(() => {});
+  }
 }
 
 export async function addTaskComment(
@@ -431,94 +457,116 @@ export async function addTaskComment(
 ) {
   const existing = await assertCanAccessTask(actor, input.taskId, "edit");
 
-  return prisma.$transaction(async (tx) => {
-    const comment = await tx.taskComment.create({
-      data: {
-        taskId: input.taskId,
-        parentCommentId: input.parentCommentId ?? null,
-        authorId: actor.userId,
-        body: input.body,
-        isClarificationRequest: input.isClarificationRequest,
-        confidentiality: input.confidentiality,
-      },
-    });
+  const { comment, pushRecipients, effectiveConfidentiality } = await prisma.$transaction(
+    async (tx) => {
+      const createdComment = await tx.taskComment.create({
+        data: {
+          taskId: input.taskId,
+          parentCommentId: input.parentCommentId ?? null,
+          authorId: actor.userId,
+          body: input.body,
+          isClarificationRequest: input.isClarificationRequest,
+          confidentiality: input.confidentiality,
+        },
+      });
 
-    await recordActivityLog(
-      {
-        userId: actor.userId,
-        action: input.isClarificationRequest
-          ? "TASK_CLARIFICATION_REQUESTED"
-          : "TASK_COMMENT_POSTED",
-        entityType: "TaskComment",
-        entityId: comment.id,
-        ipAddress: meta.ipAddress,
-        userAgent: meta.userAgent,
-        metadata: { taskId: input.taskId },
-      },
-      tx
-    );
+      await recordActivityLog(
+        {
+          userId: actor.userId,
+          action: input.isClarificationRequest
+            ? "TASK_CLARIFICATION_REQUESTED"
+            : "TASK_COMMENT_POSTED",
+          entityType: "TaskComment",
+          entityId: createdComment.id,
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+          metadata: { taskId: input.taskId },
+        },
+        tx
+      );
 
-    // Always alert ICC, ICCA, task creator, and assignees when a user posts a query/comment on their task
-    const coordinators = await tx.user.findMany({
-      where: {
-        isActive: true,
-        rolesAssigned: {
-          some: {
-            role: {
-              code: {
-                in: input.isClarificationRequest
-                  ? ["ICC", "ICCA", "SUPER_ADMIN"]
-                  : ["ICC", "ICCA"],
+      // Always alert ICC, ICCA, task creator, and assignees when a user posts a query/comment on their task
+      const coordinators = await tx.user.findMany({
+        where: {
+          isActive: true,
+          rolesAssigned: {
+            some: {
+              role: {
+                code: {
+                  in: input.isClarificationRequest
+                    ? ["ICC", "ICCA", "SUPER_ADMIN"]
+                    : ["ICC", "ICCA"],
+                },
+                isActive: true,
               },
-              isActive: true,
             },
           },
         },
-      },
-      select: { id: true },
-    });
+        select: { id: true },
+      });
 
-    const recipientIds = new Set<string>([
-      existing.createdById,
-      ...existing.assignments.map((a) => a.userId),
-      ...coordinators.map((c) => c.id),
-    ]);
-    recipientIds.delete(actor.userId);
+      const recipientIds = new Set<string>([
+        existing.createdById,
+        ...existing.assignments.map((a) => a.userId),
+        ...coordinators.map((c) => c.id),
+      ]);
+      recipientIds.delete(actor.userId);
 
-    if (recipientIds.size > 0) {
       const isRestricted =
         existing.confidentiality === "CONFIDENTIAL" ||
         existing.confidentiality === "HIGHLY_CONFIDENTIAL" ||
         input.confidentiality === "CONFIDENTIAL" ||
         input.confidentiality === "HIGHLY_CONFIDENTIAL";
 
-      await tx.notification.createMany({
-        data: Array.from(recipientIds).map((recipientId) => ({
-          recipientId,
-          type: input.isClarificationRequest ? "TASK_QUERY_ALERT" : "TASK_COMMENT",
-          title: isRestricted
-            ? input.isClarificationRequest
-              ? "Confidential task query requires assistance"
-              : "New comment on confidential task"
-            : input.isClarificationRequest
-              ? `Task Query / Assistance Needed: ${existing.referenceNo}`
-              : `Task Query / Discussion: ${existing.referenceNo}`,
-          message: isRestricted
-            ? `${actor.fullName} posted a query on a confidential task. Sign in to assist.`
-            : input.isClarificationRequest
-              ? `${actor.fullName} requested assistance on "${existing.title}": ${input.body.slice(0, 160)}`
-              : `${actor.fullName} posted on "${existing.title}": ${input.body.slice(0, 160)}`,
-          entityType: "TASK",
-          entityId: existing.id,
-          actionUrl: `/tasks/${existing.id}`,
-          dedupeKey: `task-comment:${comment.id}:${recipientId}`,
-        })),
-        skipDuplicates: true,
-      });
-    }
+      if (recipientIds.size > 0) {
+        await tx.notification.createMany({
+          data: Array.from(recipientIds).map((recipientId) => ({
+            recipientId,
+            type: input.isClarificationRequest ? "TASK_QUERY_ALERT" : "TASK_COMMENT",
+            title: isRestricted
+              ? input.isClarificationRequest
+                ? "Confidential task query requires assistance"
+                : "New comment on confidential task"
+              : input.isClarificationRequest
+                ? `Task Query / Assistance Needed: ${existing.referenceNo}`
+                : `Task Query / Discussion: ${existing.referenceNo}`,
+            message: isRestricted
+              ? `${actor.fullName} posted a query on a confidential task. Sign in to assist.`
+              : input.isClarificationRequest
+                ? `${actor.fullName} requested assistance on "${existing.title}": ${input.body.slice(0, 160)}`
+                : `${actor.fullName} posted on "${existing.title}": ${input.body.slice(0, 160)}`,
+            entityType: "TASK",
+            entityId: existing.id,
+            actionUrl: `/tasks/${existing.id}`,
+            dedupeKey: `task-comment:${createdComment.id}:${recipientId}`,
+          })),
+          skipDuplicates: true,
+        });
+      }
 
-    return comment;
-  });
+      return {
+        comment: createdComment,
+        pushRecipients: Array.from(recipientIds),
+        effectiveConfidentiality: isRestricted
+          ? ("CONFIDENTIAL" as ConfidentialityLevel)
+          : existing.confidentiality,
+      };
+    }
+  );
+
+  if (pushRecipients.length > 0) {
+    await sendPushToUsers(pushRecipients, {
+      title: input.isClarificationRequest
+        ? `Task Query / Help Needed: ${existing.referenceNo}`
+        : `Task Query: ${existing.referenceNo}`,
+      body: `${actor.fullName} on "${existing.title}": ${input.body.slice(0, 160)}`,
+      url: `/tasks/${existing.id}`,
+      tag: `task-query-${existing.id}`,
+      confidentiality: effectiveConfidentiality,
+    }).catch(() => {});
+  }
+
+  return comment;
 }
 
 export async function reopenCompletedTask(

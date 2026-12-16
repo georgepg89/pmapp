@@ -1,0 +1,131 @@
+import * as webpush from "web-push";
+import type { ConfidentialityLevel } from "@prisma/client";
+import { prisma } from "@/lib/db/prisma";
+
+export interface PushPayloadInput {
+  title: string;
+  body: string;
+  url: string;
+  tag?: string;
+  confidentiality?: ConfidentialityLevel;
+}
+
+export function getVapidPublicKey(): string | null {
+  const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
+  return key && key.length > 10 ? key : null;
+}
+
+export function isWebPushConfigured(): boolean {
+  const pub = getVapidPublicKey();
+  const priv = process.env.VAPID_PRIVATE_KEY?.trim();
+  return Boolean(pub && priv && priv.length > 10);
+}
+
+/**
+ * Ensures confidential titles/messages are never leaked to a mobile lock screen.
+ */
+export function buildSafePushPayload(input: PushPayloadInput): {
+  title: string;
+  body: string;
+  url: string;
+  tag: string;
+} {
+  const isRestricted =
+    input.confidentiality === "CONFIDENTIAL" ||
+    input.confidentiality === "HIGHLY_CONFIDENTIAL";
+
+  if (isRestricted) {
+    return {
+      title: "Project Kochi — Confidential Alert",
+      body: "A confidential item requires your attention. Open Project Kochi to view.",
+      url: input.url || "/notifications",
+      tag: input.tag ?? "project-kochi-confidential",
+    };
+  }
+
+  return {
+    title: input.title.slice(0, 120),
+    body: input.body.slice(0, 220),
+    url: input.url || "/notifications",
+    tag: input.tag ?? "project-kochi-alert",
+  };
+}
+
+/**
+ * Dispatches mobile/desktop Web Push alerts to all active devices registered by the given users.
+ * Automatically prunes expired/uninstalled subscriptions (HTTP 404/410) and never throws
+ * so core database actions (task creation, comments) always succeed cleanly.
+ */
+export async function sendPushToUsers(
+  userIds: string[],
+  input: PushPayloadInput
+): Promise<{ sent: number; failed: number; skipped: boolean }> {
+  const uniqueUserIds = Array.from(new Set(userIds)).filter(Boolean);
+  if (uniqueUserIds.length === 0 || !isWebPushConfigured()) {
+    return { sent: 0, failed: 0, skipped: true };
+  }
+
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!.trim();
+  const privateKey = process.env.VAPID_PRIVATE_KEY!.trim();
+  const subject = process.env.VAPID_SUBJECT?.trim() || "mailto:admin@projectkochi.local";
+
+  webpush.setVapidDetails(subject, publicKey, privateKey);
+
+  const subscriptions = await prisma.pushSubscription.findMany({
+    where: {
+      userId: { in: uniqueUserIds },
+      user: { isActive: true },
+    },
+    select: {
+      id: true,
+      endpoint: true,
+      p256dh: true,
+      auth: true,
+    },
+  });
+
+  if (subscriptions.length === 0) {
+    return { sent: 0, failed: 0, skipped: false };
+  }
+
+  const safePayload = JSON.stringify(buildSafePushPayload(input));
+  const staleIds: string[] = [];
+  let sent = 0;
+  let failed = 0;
+
+  await Promise.allSettled(
+    subscriptions.map(async (sub) => {
+      try {
+        await webpush.sendNotification(
+          {
+            endpoint: sub.endpoint,
+            keys: {
+              p256dh: sub.p256dh,
+              auth: sub.auth,
+            },
+          },
+          safePayload,
+          { TTL: 60 * 60 * 12 } // 12 hours
+        );
+        sent += 1;
+      } catch (err: unknown) {
+        failed += 1;
+        const statusCode =
+          typeof err === "object" && err !== null && "statusCode" in err
+            ? Number((err as { statusCode?: number }).statusCode)
+            : 0;
+        if (statusCode === 404 || statusCode === 410) {
+          staleIds.push(sub.id);
+        }
+      }
+    })
+  );
+
+  if (staleIds.length > 0) {
+    await prisma.pushSubscription
+      .deleteMany({ where: { id: { in: staleIds } } })
+      .catch(() => {});
+  }
+
+  return { sent, failed, skipped: false };
+}

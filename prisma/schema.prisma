@@ -250,6 +250,7 @@ model User {
   notifications               Notification[]
   notificationPreference      NotificationPreference?
   notificationDeliveries      NotificationDeliveryLog[]
+  pushSubscriptions           PushSubscription[]
   activityLogs                ActivityLog[]
   weeklyReportsGenerated      WeeklyReport[]
   reportExportsRequested      ReportGenerationHistory[]
@@ -946,6 +947,21 @@ model NotificationPreference {
   updatedAt        DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  endpoint  String   @unique @db.Text
+  p256dh    String   @db.Text
+  auth      String   @db.Text
+  userAgent String?  @db.VarChar(512)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model NotificationDeliveryLog {
