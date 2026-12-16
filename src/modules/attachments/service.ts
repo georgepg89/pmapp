@@ -6,7 +6,7 @@ import {
   assertPermission,
   AuthorizationError,
   canAccessConfidentialRecord,
-  hasRole,
+  isCoordinatorRole,
 } from "@/lib/authz/permissions";
 import { recordActivityLog } from "@/lib/audit/logger";
 import { DomainNotFoundError } from "@/lib/actions/result";
@@ -323,9 +323,7 @@ export async function softDeleteAttachment(
   }
 
   const isPrivileged =
-    hasRole(actor, "SUPER_ADMIN") ||
-    hasRole(actor, "ADMIN") ||
-    hasRole(actor, "PROJECT_MANAGER") ||
+    isCoordinatorRole(actor) ||
     existing.uploadedById === actor.userId;
 
   if (!isPrivileged) {

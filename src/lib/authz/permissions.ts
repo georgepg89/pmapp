@@ -75,6 +75,18 @@ export function isPrivilegedAdmin(actor: AuthenticatedActor): boolean {
   return hasRole(actor, "SUPER_ADMIN") || hasRole(actor, "ADMIN");
 }
 
+export function isCoordinatorRole(actor: AuthenticatedActor): boolean {
+  return (
+    hasRole(actor, "SUPER_ADMIN") ||
+    hasRole(actor, "ADMIN") ||
+    hasRole(actor, "ICC") ||
+    hasRole(actor, "ICCA") ||
+    hasRole(actor, "CN") ||
+    hasRole(actor, "RC") ||
+    hasRole(actor, "PROJECT_MANAGER")
+  );
+}
+
 /**
  * Fetches all active entity IDs explicitly granted to the actor via ConfidentialAccessGrant.
  */
@@ -205,9 +217,7 @@ export function buildSurveyScopeWhere(
   };
 
   const isGlobalViewer =
-    hasRole(actor, "ADMIN") ||
-    hasRole(actor, "PROJECT_MANAGER") ||
-    hasRole(actor, "MANAGEMENT_VIEWER");
+    isCoordinatorRole(actor) || hasRole(actor, "MANAGEMENT_VIEWER");
 
   if (isGlobalViewer) {
     return { ...base, ...confidentialityClause };
@@ -255,7 +265,10 @@ export function buildTaskScopeWhere(
   };
 
   const isGlobalViewer =
-    hasRole(actor, "ADMIN") || hasRole(actor, "MANAGEMENT_VIEWER");
+    hasRole(actor, "ADMIN") ||
+    hasRole(actor, "ICC") ||
+    hasRole(actor, "ICCA") ||
+    hasRole(actor, "MANAGEMENT_VIEWER");
 
   if (isGlobalViewer) {
     return { ...base, ...confidentialityClause };
@@ -269,7 +282,7 @@ export function buildTaskScopeWhere(
           { createdById: actor.userId },
           { assignments: { some: { userId: actor.userId } } },
           ...(grantedTaskIds.length > 0 ? [{ id: { in: grantedTaskIds } }] : []),
-          ...(hasRole(actor, "PROJECT_MANAGER")
+          ...(isCoordinatorRole(actor)
             ? [
                 {
                   survey: {

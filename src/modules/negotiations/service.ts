@@ -5,7 +5,7 @@ import {
   assertPermission,
   AuthorizationError,
   canAccessConfidentialRecord,
-  hasRole,
+  isCoordinatorRole,
 } from "@/lib/authz/permissions";
 import { recordActivityLog } from "@/lib/audit/logger";
 import { assertCanAccessSurvey } from "@/modules/surveys/service";
@@ -267,10 +267,7 @@ export async function editNegotiationEntry(
   }
 
   const canModify =
-    entry.createdById === actor.userId ||
-    hasRole(actor, "SUPER_ADMIN") ||
-    hasRole(actor, "ADMIN") ||
-    hasRole(actor, "PROJECT_MANAGER");
+    entry.createdById === actor.userId || isCoordinatorRole(actor);
 
   if (!canModify) {
     throw new AuthorizationError("You can only edit your own negotiation entries.");

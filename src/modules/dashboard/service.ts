@@ -14,7 +14,15 @@ export type DashboardPersona = "ADMIN" | "PROJECT_MANAGER" | "MANAGEMENT" | "TEA
 export function resolveDashboardPersona(actor: AuthenticatedActor): DashboardPersona {
   if (hasRole(actor, "SUPER_ADMIN") || hasRole(actor, "ADMIN")) return "ADMIN";
   if (hasRole(actor, "MANAGEMENT_VIEWER")) return "MANAGEMENT";
-  if (hasRole(actor, "PROJECT_MANAGER")) return "PROJECT_MANAGER";
+  if (
+    hasRole(actor, "ICC") ||
+    hasRole(actor, "ICCA") ||
+    hasRole(actor, "CN") ||
+    hasRole(actor, "RC") ||
+    hasRole(actor, "PROJECT_MANAGER")
+  ) {
+    return "PROJECT_MANAGER";
+  }
   return "TEAM_MEMBER";
 }
 

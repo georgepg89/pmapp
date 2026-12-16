@@ -16,6 +16,7 @@ import {
   canAccessConfidentialRecord,
   getGrantedConfidentialEntityIds,
   hasRole,
+  isCoordinatorRole,
 } from "@/lib/authz/permissions";
 import { recordActivityLog } from "@/lib/audit/logger";
 import { DomainConflictError, DomainNotFoundError } from "@/lib/actions/result";
@@ -46,9 +47,7 @@ export async function assertCanAccessSurvey(
     assignedIds.includes(actor.userId);
 
   const isGlobalRole =
-    hasRole(actor, "SUPER_ADMIN") ||
-    hasRole(actor, "ADMIN") ||
-    hasRole(actor, "PROJECT_MANAGER") ||
+    isCoordinatorRole(actor) ||
     (action === "view" && hasRole(actor, "MANAGEMENT_VIEWER"));
 
   if (!isGlobalRole && !isOwnerOrAssigned && !(action === "view" && survey.confidentiality === "GENERAL")) {
