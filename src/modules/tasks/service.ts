@@ -120,6 +120,15 @@ export async function listAuthorizedTasks(
           user: { select: { id: true, fullName: true, loginId: true } },
         },
       },
+      updates: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: {
+          progressPercent: true,
+          summary: true,
+          createdAt: true,
+        },
+      },
     },
   });
 }
