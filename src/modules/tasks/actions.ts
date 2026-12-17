@@ -40,6 +40,7 @@ export async function createTaskAction(
     const parsed = createTaskSchema.parse(raw);
     const created = await createTask(actor, parsed, await getMeta());
     revalidatePath("/tasks");
+    revalidatePath("/my-tasks");
     revalidatePath("/notifications");
     revalidatePath("/");
     if (parsed.surveyId) revalidatePath(`/surveys/${parsed.surveyId}`);
@@ -57,6 +58,7 @@ export async function postTaskUpdateAction(
     const parsed = postTaskUpdateSchema.parse(raw);
     await postTaskUpdate(actor, parsed, await getMeta());
     revalidatePath("/tasks");
+    revalidatePath("/my-tasks");
     revalidatePath(`/tasks/${parsed.taskId}`);
     revalidatePath("/notifications");
     revalidatePath("/");
@@ -90,6 +92,7 @@ export async function reopenTaskAction(
     const parsed = reopenTaskSchema.parse(raw);
     await reopenCompletedTask(actor, parsed.taskId, parsed.reason, await getMeta());
     revalidatePath("/tasks");
+    revalidatePath("/my-tasks");
     revalidatePath(`/tasks/${parsed.taskId}`);
     revalidatePath("/notifications");
     revalidatePath("/");

@@ -3,12 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { CheckCircle2, Clock, Plus, UserCheck, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { createTaskAction } from "@/modules/tasks/actions";
+
+export type TaskViewTab = "mine" | "created" | "all";
 
 interface TaskRow {
   id: string;
@@ -19,15 +21,26 @@ interface TaskRow {
   priority: string;
   dueDate: string | null;
   confidentiality: string;
+  createdById: string;
+  createdByName: string;
+  assigneeIds: string[];
   assignees: string[];
+  latestProgress: number | null;
+  latestUpdateSummary: string | null;
 }
 
 export function TasksListClient({
+  currentUserId,
+  currentUserName,
+  initialView,
   tasks,
   surveys,
   teamMembers,
   permissions,
 }: {
+  currentUserId: string;
+  currentUserName: string;
+  initialView: TaskViewTab;
   tasks: TaskRow[];
   surveys: Array<{ id: string; referenceNo: string; title: string }>;
   teamMembers: Array<{ id: string; fullName: string; loginId: string }>;
@@ -35,9 +48,15 @@ export function TasksListClient({
 }) {
   const router = useRouter();
   const permSet = React.useMemo(() => new Set(permissions), [permissions]);
+  const [viewTab, setViewTab] = React.useState<TaskViewTab>(initialView);
   const [statusFilter, setStatusFilter] = React.useState("ALL");
+  const [assigneeFilter, setAssigneeFilter] = React.useState("ALL");
   const [search, setSearch] = React.useState("");
   const [showCreate, setShowCreate] = React.useState(false);
+
+  React.useEffect(() => {
+    setViewTab(initialView);
+  }, [initialView]);
 
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
@@ -51,16 +70,65 @@ export function TasksListClient({
 
   const nowIso = new Date().toISOString().slice(0, 10);
 
-  const filtered = tasks.filter((t) => {
+  const myAssignedTasks = React.useMemo(
+    () => tasks.filter((t) => t.assigneeIds.includes(currentUserId)),
+    [tasks, currentUserId]
+  );
+
+  const createdByMeTasks = React.useMemo(
+    () => tasks.filter((t) => t.createdById === currentUserId),
+    [tasks, currentUserId]
+  );
+
+  const myStats = React.useMemo(() => {
+    let open = 0;
+    let dueToday = 0;
+    let overdue = 0;
+    let completed = 0;
+    for (const t of myAssignedTasks) {
+      if (t.status === "COMPLETED") {
+        completed += 1;
+        continue;
+      }
+      if (t.status === "CANCELLED") continue;
+      open += 1;
+      const d = t.dueDate?.slice(0, 10);
+      if (d) {
+        if (d < nowIso) overdue += 1;
+        else if (d === nowIso) dueToday += 1;
+      }
+    }
+    return { open, dueToday, overdue, completed };
+  }, [myAssignedTasks, nowIso]);
+
+  const scopedTasks = React.useMemo(() => {
+    if (viewTab === "mine") return myAssignedTasks;
+    if (viewTab === "created") return createdByMeTasks;
+    return tasks;
+  }, [viewTab, myAssignedTasks, createdByMeTasks, tasks]);
+
+  const filtered = scopedTasks.filter((t) => {
     if (statusFilter !== "ALL" && t.status !== statusFilter) return false;
+    if (viewTab === "all" && assigneeFilter !== "ALL") {
+      if (assigneeFilter === "UNASSIGNED" && t.assigneeIds.length > 0) return false;
+      if (assigneeFilter !== "UNASSIGNED" && !t.assigneeIds.includes(assigneeFilter)) {
+        return false;
+      }
+    }
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
       t.referenceNo.toLowerCase().includes(q) ||
       t.title.toLowerCase().includes(q) ||
-      (t.surveyRef ?? "").toLowerCase().includes(q)
+      (t.surveyRef ?? "").toLowerCase().includes(q) ||
+      t.assignees.some((a) => a.toLowerCase().includes(q))
     );
   });
+
+  function switchView(next: TaskViewTab) {
+    setViewTab(next);
+    if (next !== "all") setAssigneeFilter("ALL");
+  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -92,9 +160,17 @@ export function TasksListClient({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Tasks & Follow-Ups</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {viewTab === "mine"
+              ? "My Assigned Tasks"
+              : viewTab === "created"
+                ? "Tasks I Created"
+                : "Tasks & Follow-Ups"}
+          </h1>
           <p className="text-sm text-muted-foreground">
-            Track survey-linked and standalone tasks, progress updates, reviews, and archival history.
+            {viewTab === "mine"
+              ? `Tasks specifically assigned to ${currentUserName} for quick follow-up, progress updates, and ICC/ICCA queries.`
+              : "Track survey-linked and standalone tasks, progress updates, reviews, and archival history."}
           </p>
         </div>
         {permSet.has("task:create") && (
@@ -104,6 +180,95 @@ export function TasksListClient({
           </Button>
         )}
       </div>
+
+      {/* Dedicated View Switcher Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        <button
+          type="button"
+          onClick={() => switchView("mine")}
+          className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
+            viewTab === "mine"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "border border-border bg-card text-foreground hover:bg-accent"
+          }`}
+        >
+          <UserCheck className="h-4 w-4" />
+          Assigned to Me
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${
+              viewTab === "mine"
+                ? "bg-white/20 text-white"
+                : "bg-primary/10 text-primary"
+            }`}
+          >
+            {myAssignedTasks.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => switchView("created")}
+          className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
+            viewTab === "created"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "border border-border bg-card text-foreground hover:bg-accent"
+          }`}
+        >
+          <Clock className="h-4 w-4" />
+          Created by Me
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${
+              viewTab === "created" ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {createdByMeTasks.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => switchView("all")}
+          className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
+            viewTab === "all"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "border border-border bg-card text-foreground hover:bg-accent"
+          }`}
+        >
+          <Users className="h-4 w-4" />
+          All Team Tasks
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${
+              viewTab === "all" ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {tasks.length}
+          </span>
+        </button>
+      </div>
+
+      {/* Personal Follow-up Summary Strip when viewing "Assigned to Me" */}
+      {viewTab === "mine" && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-lg border border-border bg-card p-3.5">
+            <div className="text-xs text-muted-foreground">My Open Tasks</div>
+            <div className="mt-1 text-2xl font-bold">{myStats.open}</div>
+          </div>
+          <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3.5">
+            <div className="text-xs text-amber-900">Due Today</div>
+            <div className="mt-1 text-2xl font-bold text-amber-800">{myStats.dueToday}</div>
+          </div>
+          <div className="rounded-lg border border-red-200 bg-red-50/50 p-3.5">
+            <div className="text-xs text-red-900">Overdue</div>
+            <div className="mt-1 text-2xl font-bold text-red-700">{myStats.overdue}</div>
+          </div>
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3.5">
+            <div className="flex items-center gap-1 text-xs text-emerald-900">
+              <CheckCircle2 className="h-3.5 w-3.5" /> Completed
+            </div>
+            <div className="mt-1 text-2xl font-bold text-emerald-700">{myStats.completed}</div>
+          </div>
+        </div>
+      )}
 
       {showCreate && (
         <Card>
@@ -212,10 +377,36 @@ export function TasksListClient({
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle>Tasks ({filtered.length})</CardTitle>
-            <CardDescription>Completed tasks are retained permanently in historical records.</CardDescription>
+            <CardTitle>
+              {viewTab === "mine"
+                ? `My Assigned Tasks (${filtered.length})`
+                : viewTab === "created"
+                  ? `Tasks Created by Me (${filtered.length})`
+                  : `All Team Tasks (${filtered.length})`}
+            </CardTitle>
+            <CardDescription>
+              {viewTab === "mine"
+                ? "Click Follow Up to post progress updates or ask ICC / ICCA for assistance."
+                : "Completed tasks are retained permanently in historical records."}
+            </CardDescription>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {viewTab === "all" && (
+              <select
+                className="h-9 rounded-md border border-input bg-card px-2 text-xs"
+                value={assigneeFilter}
+                onChange={(e) => setAssigneeFilter(e.target.value)}
+              >
+                <option value="ALL">All Assignees</option>
+                <option value={currentUserId}>Assigned to Me</option>
+                <option value="UNASSIGNED">Unassigned</option>
+                {teamMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.fullName} ({m.loginId})
+                  </option>
+                ))}
+              </select>
+            )}
             <select
               className="h-9 rounded-md border border-input bg-card px-2 text-xs"
               value={statusFilter}
@@ -232,7 +423,7 @@ export function TasksListClient({
               <option value="CANCELLED">Cancelled</option>
             </select>
             <Input
-              className="w-56"
+              className="w-52"
               placeholder="Filter tasks..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -240,63 +431,120 @@ export function TasksListClient({
           </div>
         </CardHeader>
         <CardContent className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-border text-xs uppercase text-muted-foreground">
-                <th className="py-2 pr-4">Task ID</th>
-                <th className="py-2 pr-4">Title & Survey</th>
-                <th className="py-2 pr-4">Assignees</th>
-                <th className="py-2 pr-4">Due Date</th>
-                <th className="py-2 pr-4">Status</th>
-                <th className="py-2 text-right">Details</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {filtered.map((t) => {
-                const isOverdue =
-                  t.dueDate &&
-                  t.dueDate.slice(0, 10) < nowIso &&
-                  t.status !== "COMPLETED" &&
-                  t.status !== "CANCELLED";
-                return (
-                  <tr key={t.id} className="hover:bg-muted/40">
-                    <td className="py-2.5 pr-4 font-mono text-xs font-medium">{t.referenceNo}</td>
-                    <td className="py-2.5 pr-4">
-                      <div className="font-medium">{t.title}</div>
-                      {t.surveyRef && (
-                        <div className="text-xs text-muted-foreground">Survey: {t.surveyRef}</div>
+          {filtered.length === 0 ? (
+            <div className="py-10 text-center text-sm text-muted-foreground">
+              {viewTab === "mine"
+                ? "No tasks are currently assigned to you matching these filters."
+                : "No tasks match your current filters."}
+            </div>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-border text-xs uppercase text-muted-foreground">
+                  <th className="py-2 pr-4">Task ID</th>
+                  <th className="py-2 pr-4">Title &amp; Latest Update</th>
+                  {viewTab !== "mine" && <th className="py-2 pr-4">Assignees</th>}
+                  <th className="py-2 pr-4">Priority</th>
+                  <th className="py-2 pr-4">Due Date</th>
+                  <th className="py-2 pr-4">Progress &amp; Status</th>
+                  <th className="py-2 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {filtered.map((t) => {
+                  const isOverdue =
+                    t.dueDate &&
+                    t.dueDate.slice(0, 10) < nowIso &&
+                    t.status !== "COMPLETED" &&
+                    t.status !== "CANCELLED";
+                  const isDueToday =
+                    t.dueDate &&
+                    t.dueDate.slice(0, 10) === nowIso &&
+                    t.status !== "COMPLETED" &&
+                    t.status !== "CANCELLED";
+                  return (
+                    <tr key={t.id} className="hover:bg-muted/40">
+                      <td className="py-2.5 pr-4 font-mono text-xs font-medium">{t.referenceNo}</td>
+                      <td className="py-2.5 pr-4">
+                        <div className="font-medium">{t.title}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {t.surveyRef ? `Survey: ${t.surveyRef} • ` : ""}
+                          Assigned by {t.createdByName}
+                        </div>
+                        {t.latestUpdateSummary && (
+                          <div className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
+                            Latest: {t.latestUpdateSummary}
+                          </div>
+                        )}
+                      </td>
+                      {viewTab !== "mine" && (
+                        <td className="py-2.5 pr-4 text-xs">
+                          {t.assignees.length > 0 ? t.assignees.join(", ") : "Unassigned"}
+                        </td>
                       )}
-                    </td>
-                    <td className="py-2.5 pr-4 text-xs">
-                      {t.assignees.length > 0 ? t.assignees.join(", ") : "Unassigned"}
-                    </td>
-                    <td className="py-2.5 pr-4 text-xs">
-                      {t.dueDate ? (
-                        <span className={isOverdue ? "font-semibold text-destructive" : ""}>
-                          {t.dueDate.slice(0, 10)} {isOverdue ? "(Overdue)" : ""}
-                        </span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="py-2.5 pr-4">
-                      <Badge variant={t.status === "COMPLETED" ? "success" : "outline"}>
-                        {t.status}
-                      </Badge>
-                    </td>
-                    <td className="py-2.5 text-right">
-                      <Link
-                        href={`/tasks/${t.id}`}
-                        className="text-xs font-medium text-primary hover:underline"
-                      >
-                        Open →
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      <td className="py-2.5 pr-4">
+                        <Badge
+                          variant={
+                            t.priority === "CRITICAL" || t.priority === "HIGH"
+                              ? "destructive"
+                              : "secondary"
+                          }
+                        >
+                          {t.priority}
+                        </Badge>
+                      </td>
+                      <td className="py-2.5 pr-4 text-xs">
+                        {t.dueDate ? (
+                          <span
+                            className={
+                              isOverdue
+                                ? "font-semibold text-destructive"
+                                : isDueToday
+                                  ? "font-semibold text-amber-700"
+                                  : ""
+                            }
+                          >
+                            {t.dueDate.slice(0, 10)}{" "}
+                            {isOverdue ? "(Overdue)" : isDueToday ? "(Due Today)" : ""}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="py-2.5 pr-4">
+                        <div className="space-y-1">
+                          <Badge variant={t.status === "COMPLETED" ? "success" : "outline"}>
+                            {t.status.replace(/_/g, " ")}
+                          </Badge>
+                          {t.latestProgress != null && (
+                            <div className="flex items-center gap-1.5">
+                              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-secondary">
+                                <div
+                                  className="h-full bg-primary"
+                                  style={{ width: `${Math.min(100, Math.max(0, t.latestProgress))}%` }}
+                                />
+                              </div>
+                              <span className="text-[11px] text-muted-foreground">
+                                {t.latestProgress}%
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-2.5 text-right">
+                        <Link
+                          href={`/tasks/${t.id}`}
+                          className="inline-flex items-center rounded-md bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground"
+                        >
+                          {viewTab === "mine" ? "Follow Up →" : "Open →"}
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </CardContent>
       </Card>
     </div>

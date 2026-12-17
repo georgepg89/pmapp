@@ -154,6 +154,16 @@ export async function getRoleAwareDashboardData(actor: AuthenticatedActor) {
   let dueTodayTasks = 0;
   let upcomingDeadlines = 0;
   let myTasks = 0;
+  const myAssignedOpenTasks: Array<{
+    id: string;
+    referenceNo: string;
+    title: string;
+    status: string;
+    priority: string;
+    dueDate: string | null;
+    isOverdue: boolean;
+    isDueToday: boolean;
+  }> = [];
 
   for (const t of tasks) {
     taskStatusCounts.set(t.status, (taskStatusCounts.get(t.status) ?? 0) + 1);
@@ -161,12 +171,38 @@ export async function getRoleAwareDashboardData(actor: AuthenticatedActor) {
     if (isAssignedToMe) myTasks += 1;
 
     const isOpen = t.status !== "COMPLETED" && t.status !== "CANCELLED";
+    const isOverdue = Boolean(isOpen && t.dueDate && t.dueDate < startOfToday);
+    const isDueToday = Boolean(
+      isOpen && t.dueDate && t.dueDate >= startOfToday && t.dueDate <= endOfToday
+    );
+
+    if (isAssignedToMe && isOpen) {
+      myAssignedOpenTasks.push({
+        id: t.id,
+        referenceNo: t.referenceNo,
+        title: t.title,
+        status: t.status,
+        priority: t.priority,
+        dueDate: t.dueDate ? t.dueDate.toISOString() : null,
+        isOverdue,
+        isDueToday,
+      });
+    }
+
     if (isOpen && t.dueDate) {
-      if (t.dueDate < startOfToday) overdueTasks += 1;
-      else if (t.dueDate >= startOfToday && t.dueDate <= endOfToday) dueTodayTasks += 1;
+      if (isOverdue) overdueTasks += 1;
+      else if (isDueToday) dueTodayTasks += 1;
       else if (t.dueDate <= nextWeek) upcomingDeadlines += 1;
     }
   }
+
+  myAssignedOpenTasks.sort((a, b) => {
+    if (a.isOverdue !== b.isOverdue) return a.isOverdue ? -1 : 1;
+    if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+    if (a.dueDate) return -1;
+    if (b.dueDate) return 1;
+    return a.referenceNo.localeCompare(b.referenceNo);
+  });
 
   const delayedMilestones = milestones.filter(
     (m) => m.status === "DELAYED" || (m.status !== "COMPLETED" && m.dueDate < startOfToday)
@@ -245,5 +281,6 @@ export async function getRoleAwareDashboardData(actor: AuthenticatedActor) {
       actionUrl: n.actionUrl,
       createdAt: n.createdAt.toISOString(),
     })),
+    myAssignedTasks: myAssignedOpenTasks.slice(0, 6),
   };
 }

@@ -1,16 +1,23 @@
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
-import { hasPermission } from "@/lib/authz/permissions";
+import { hasPermission, hasRole } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
 import { listSurveys } from "@/modules/surveys/service";
 import { listAuthorizedTasks } from "@/modules/tasks/service";
-import { TasksListClient } from "./tasks-list-client";
+import { TasksListClient, type TaskViewTab } from "./tasks-list-client";
 
-export default async function TasksPage() {
+export default async function TasksPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
   const actor = await requireSession();
   if (!hasPermission(actor, "task:view")) {
     redirect("/");
   }
+
+  const sp = await searchParams;
+  const requestedView = sp.view;
 
   const [tasks, surveys, teamMembers] = await Promise.all([
     listAuthorizedTasks(actor),
@@ -22,8 +29,22 @@ export default async function TasksPage() {
     }),
   ]);
 
+  const isGlobalManager =
+    hasRole(actor, "SUPER_ADMIN") ||
+    hasRole(actor, "ADMIN") ||
+    hasRole(actor, "ICC") ||
+    hasRole(actor, "ICCA");
+
+  let initialView: TaskViewTab = isGlobalManager ? "all" : "mine";
+  if (requestedView === "mine" || requestedView === "created" || requestedView === "all") {
+    initialView = requestedView;
+  }
+
   return (
     <TasksListClient
+      currentUserId={actor.userId}
+      currentUserName={actor.fullName}
+      initialView={initialView}
       permissions={Array.from(actor.permissions)}
       teamMembers={teamMembers}
       surveys={surveys.map((s) => ({
@@ -40,7 +61,13 @@ export default async function TasksPage() {
         priority: t.priority,
         dueDate: t.dueDate ? t.dueDate.toISOString() : null,
         confidentiality: t.confidentiality,
+        createdById: t.createdById,
+        createdByName: t.createdBy.fullName,
+        assigneeIds: t.assignments.map((a) => a.user.id),
         assignees: t.assignments.map((a) => a.user.fullName),
+        latestProgress:
+          t.status === "COMPLETED" ? 100 : (t.updates[0]?.progressPercent ?? null),
+        latestUpdateSummary: t.updates[0]?.summary ?? null,
       }))}
     />
   );

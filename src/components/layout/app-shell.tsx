@@ -24,6 +24,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  UserCheck,
   UserCircle,
   Users,
   X,
@@ -108,7 +109,8 @@ const PRIMARY_NAV: NavItem[] = [
   { label: "Activities & Tours", href: "/activities", icon: Compass, requiredPermission: "survey:view" },
   { label: "Cost Estimator", href: "/costs", icon: Calculator, requiredPermission: "cost:view" },
   { label: "Negotiations", href: "/negotiations", icon: Handshake, requiredPermission: "negotiation:view" },
-  { label: "Tasks", href: "/tasks", icon: CheckSquare, requiredPermission: "task:view" },
+  { label: "My Tasks", href: "/my-tasks", icon: UserCheck, requiredPermission: "task:view" },
+  { label: "All Tasks", href: "/tasks", icon: CheckSquare, requiredPermission: "task:view" },
   { label: "Timeline", href: "/timeline", icon: CalendarClock, requiredPermission: "survey:view" },
   { label: "Reports", href: "/reports", icon: FileBarChart2, requiredPermission: "report:view" },
 ];
@@ -345,7 +347,9 @@ export function AppShell({
           {visiblePrimary.map((item) => {
             const Icon = item.icon;
             const active =
-              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              item.href === "/"
+                ? pathname === "/"
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}

@@ -96,6 +96,58 @@ export default async function DashboardHomePage() {
         </Card>
       )}
 
+      {/* My Assigned Tasks Quick Follow-Up Panel */}
+      {data.myAssignedTasks.length > 0 && (
+        <Card className="border-blue-200 bg-blue-50/30">
+          <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <div>
+              <CardTitle className="text-base">
+                My Assigned Tasks ({data.myAssignedTasks.length} open)
+              </CardTitle>
+              <CardDescription>
+                Tasks assigned directly to you — open any item to update progress or ask ICC / ICCA.
+              </CardDescription>
+            </div>
+            <Link
+              href="/my-tasks"
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              View all My Tasks →
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {data.myAssignedTasks.map((t) => (
+              <div
+                key={t.id}
+                className="flex flex-col justify-between gap-2 rounded-md border border-border bg-card px-3.5 py-2.5 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-primary">
+                      {t.referenceNo}
+                    </span>
+                    <span className="text-sm font-medium">{t.title}</span>
+                    <Badge variant="outline">{t.status.replace(/_/g, " ")}</Badge>
+                    {t.isOverdue && <Badge variant="destructive">Overdue</Badge>}
+                    {!t.isOverdue && t.isDueToday && <Badge variant="warning">Due Today</Badge>}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Priority: {t.priority} • Due:{" "}
+                    {t.dueDate ? t.dueDate.slice(0, 10) : "No due date"}
+                  </div>
+                </div>
+                <Link
+                  href={`/tasks/${t.id}`}
+                  className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-center text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                >
+                  Follow Up →
+                </Link>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Project Kochi 10,000-Attendee Event Readiness Banner */}
       <Card className="border-primary/20 bg-primary/[0.03]">
         <CardHeader className="pb-3">
@@ -174,12 +226,12 @@ export default async function DashboardHomePage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {data.persona === "TEAM_MEMBER" ? (
           <>
-            <KpiCard label="My Assigned Tasks" value={data.kpis.myTasks} href="/tasks" />
-            <KpiCard label="Tasks Due Today" value={data.kpis.dueTodayTasks} href="/tasks" />
+            <KpiCard label="My Assigned Tasks" value={data.kpis.myTasks} href="/my-tasks" />
+            <KpiCard label="Tasks Due Today" value={data.kpis.dueTodayTasks} href="/my-tasks" />
             <KpiCard
               label="Overdue Tasks"
               value={data.kpis.overdueTasks}
-              href="/tasks"
+              href="/my-tasks"
               highlight={data.kpis.overdueTasks > 0}
             />
             <KpiCard
