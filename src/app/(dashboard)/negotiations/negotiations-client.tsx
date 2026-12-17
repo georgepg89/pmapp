@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { MessageSquarePlus, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatDateTimeIST } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
@@ -336,7 +337,7 @@ export function NegotiationsWorkspaceClient({
                     <div>
                       <span className="font-semibold text-sm">{entry.subject}</span>
                       <div className="text-xs text-muted-foreground">
-                        {entry.authorName} • {entry.createdAt.slice(0, 16).replace("T", " ")} UTC
+                        {entry.authorName} • {formatDateTimeIST(entry.createdAt)}
                         {entry.revisionCount > 0 && ` • ${entry.revisionCount} preserved revision(s)`}
                       </div>
                     </div>

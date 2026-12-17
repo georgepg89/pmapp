@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireSession } from "@/lib/auth/session";
 import { getRoleAwareDashboardData } from "@/modules/dashboard/service";
 import { Badge } from "@/components/ui/badge";
-import { formatRoleLabel } from "@/lib/utils";
+import { formatDateTimeIST, formatRoleLabel } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DashboardCharts } from "./dashboard-charts";
 
@@ -78,7 +78,7 @@ export default async function DashboardHomePage() {
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
                     <span className="font-mono text-[11px] text-muted-foreground">
-                      {alert.createdAt.slice(0, 16).replace("T", " ")}
+                      {formatDateTimeIST(alert.createdAt)}
                     </span>
                     {alert.actionUrl && (
                       <Link
@@ -263,7 +263,7 @@ export default async function DashboardHomePage() {
                   </span>
                 </div>
                 <span className="font-mono text-muted-foreground">
-                  {ev.createdAt.slice(0, 16).replace("T", " ")}
+                  {formatDateTimeIST(ev.createdAt)}
                 </span>
               </div>
             ))}

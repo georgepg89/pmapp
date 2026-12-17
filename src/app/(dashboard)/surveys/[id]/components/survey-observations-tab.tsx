@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatDateTimeIST } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { addObservationAction } from "@/modules/surveys/actions";
@@ -160,7 +161,7 @@ export function SurveyObservationsTab({
                 </div>
                 <p className="text-sm text-foreground whitespace-pre-wrap">{item.content}</p>
                 <div className="text-xs text-muted-foreground">
-                  {item.authorName} • {item.createdAt.slice(0, 16).replace("T", " ")} UTC
+                  {item.authorName} • {formatDateTimeIST(item.createdAt)}
                 </div>
               </CardContent>
             </Card>

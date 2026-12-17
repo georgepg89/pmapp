@@ -14,6 +14,7 @@ import {
   updateNotificationPreferenceAction,
 } from "@/modules/notifications/actions";
 import { MobilePushControl } from "@/components/notifications/mobile-push-card";
+import { formatDateTimeIST } from "@/lib/utils";
 
 export function NotificationsClient({
   notifications,
@@ -111,7 +112,7 @@ export function NotificationsClient({
                     </div>
                     <p className="text-xs text-muted-foreground">{n.message}</p>
                     <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
-                      <span>{n.createdAt.slice(0, 16).replace("T", " ")} UTC</span>
+                      <span>{formatDateTimeIST(n.createdAt)}</span>
                       {n.actionUrl && (
                         <Link href={n.actionUrl} className="text-primary hover:underline">
                           View item →

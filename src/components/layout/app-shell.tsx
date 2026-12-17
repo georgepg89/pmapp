@@ -28,7 +28,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { cn, formatRoleLabel } from "@/lib/utils";
+import { cn, formatDateTimeIST, formatRoleLabel } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -530,7 +530,7 @@ export function AppShell({
                               {n.message}
                             </p>
                             <span className="font-mono text-[10px] text-muted-foreground">
-                              {n.createdAt.slice(0, 16).replace("T", " ")}
+                              {formatDateTimeIST(n.createdAt)}
                             </span>
                           </button>
                         );

@@ -4,6 +4,7 @@ import { hasPermission } from "@/lib/authz/permissions";
 import { listActivityLogs } from "@/modules/users/service";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatDateTimeIST } from "@/lib/utils";
 
 export default async function AdminAuditPage() {
   const actor = await requireSession();
@@ -33,7 +34,7 @@ export default async function AdminAuditPage() {
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-border uppercase text-muted-foreground">
-                <th className="py-2 pr-4">Timestamp (UTC)</th>
+                <th className="py-2 pr-4">Timestamp (IST)</th>
                 <th className="py-2 pr-4">Actor</th>
                 <th className="py-2 pr-4">Action</th>
                 <th className="py-2 pr-4">Entity</th>
@@ -44,7 +45,7 @@ export default async function AdminAuditPage() {
               {logs.map((log) => (
                 <tr key={log.id} className="hover:bg-muted/40">
                   <td className="py-2.5 pr-4 font-mono text-muted-foreground">
-                    {log.createdAt.toISOString().replace("T", " ").slice(0, 19)}
+                    {formatDateTimeIST(log.createdAt)}
                   </td>
                   <td className="py-2.5 pr-4">
                     {log.user ? `${log.user.fullName} (${log.user.loginId})` : "System / Anonymous"}

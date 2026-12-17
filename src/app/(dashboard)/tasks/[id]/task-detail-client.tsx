@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatDateTimeIST } from "@/lib/utils";
 import {
   addTaskCommentAction,
   postTaskUpdateAction,
@@ -238,12 +239,17 @@ export function TaskDetailClient({
               <div className="font-semibold uppercase text-muted-foreground">Update Log</div>
               {task.updates.map((u) => (
                 <div key={u.id} className="rounded-md bg-muted/40 p-2.5">
-                  <div className="font-medium">
-                    {u.authorName}{" "}
-                    {u.newStatus && u.newStatus !== u.previousStatus
-                      ? `(${u.previousStatus} → ${u.newStatus})`
-                      : ""}
-                    {u.progressPercent != null ? ` • ${u.progressPercent}%` : ""}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">
+                      {u.authorName}{" "}
+                      {u.newStatus && u.newStatus !== u.previousStatus
+                        ? `(${u.previousStatus} → ${u.newStatus})`
+                        : ""}
+                      {u.progressPercent != null ? ` • ${u.progressPercent}%` : ""}
+                    </span>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {formatDateTimeIST(u.createdAt)}
+                    </span>
                   </div>
                   <div className="mt-0.5 text-foreground">{u.summary}</div>
                 </div>
@@ -292,11 +298,16 @@ export function TaskDetailClient({
               ) : (
                 task.comments.map((c) => (
                   <div key={c.id} className="rounded-md border border-border p-2.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium">{c.authorName}</span>
-                      {c.isClarificationRequest && (
-                        <Badge variant="warning">Clarification Request</Badge>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {c.isClarificationRequest && (
+                          <Badge variant="warning">Clarification Request</Badge>
+                        )}
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          {formatDateTimeIST(c.createdAt)}
+                        </span>
+                      </div>
                     </div>
                     <p className="mt-1 text-sm">{c.body}</p>
                   </div>

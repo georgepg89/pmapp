@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { formatDateTimeIST } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   SurveyOverviewData,
@@ -286,7 +287,7 @@ export function SurveyProfileTabs({
                     <span className="ml-2 text-muted-foreground">{ev.actorName}</span>
                   </div>
                   <span className="font-mono text-muted-foreground">
-                    {ev.createdAt.slice(0, 16).replace("T", " ")}
+                    {formatDateTimeIST(ev.createdAt)}
                   </span>
                 </div>
               ))
