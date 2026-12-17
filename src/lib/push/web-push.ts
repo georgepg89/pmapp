@@ -78,6 +78,7 @@ export async function sendPushToUsers(
     },
     select: {
       id: true,
+      userId: true,
       endpoint: true,
       p256dh: true,
       auth: true,
@@ -88,7 +89,25 @@ export async function sendPushToUsers(
     return { sent: 0, failed: 0, skipped: false };
   }
 
-  const safePayload = JSON.stringify(buildSafePushPayload(input));
+  // Compute each recipient's current unread count so the OS app icon badge updates before opening the app
+  const unreadByUser = new Map<string, number>();
+  try {
+    const counts = await prisma.notification.groupBy({
+      by: ["recipientId"],
+      where: {
+        recipientId: { in: uniqueUserIds },
+        isRead: false,
+      },
+      _count: { _all: true },
+    });
+    for (const row of counts) {
+      unreadByUser.set(row.recipientId, row._count._all);
+    }
+  } catch {
+    // Fallback to badgeCount = 1 if count query is unavailable
+  }
+
+  const basePayload = buildSafePushPayload(input);
   const staleIds: string[] = [];
   let sent = 0;
   let failed = 0;
@@ -96,6 +115,11 @@ export async function sendPushToUsers(
   await Promise.allSettled(
     subscriptions.map(async (sub) => {
       try {
+        const badgeCount = Math.max(1, unreadByUser.get(sub.userId) ?? 1);
+        const safePayload = JSON.stringify({
+          ...basePayload,
+          badgeCount,
+        });
         await webpush.sendNotification(
           {
             endpoint: sub.endpoint,
@@ -105,7 +129,7 @@ export async function sendPushToUsers(
             },
           },
           safePayload,
-          { TTL: 60 * 60 * 12 } // 12 hours
+          { TTL: 60 * 60 * 12, urgency: "high" } // 12 hours, high urgency for immediate phone delivery
         );
         sent += 1;
       } catch (err: unknown) {

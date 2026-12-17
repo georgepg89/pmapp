@@ -48,6 +48,42 @@ export interface ShellNotificationItem {
   createdAt: string;
 }
 
+function playNotificationChime() {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    // Pleasant two-tone chime (C6 -> E6)
+    const tones = [
+      { freq: 1046.5, start: 0, duration: 0.14 },
+      { freq: 1318.5, start: 0.14, duration: 0.22 },
+    ];
+    for (const t of tones) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(t.freq, now + t.start);
+      gain.gain.setValueAtTime(0.001, now + t.start);
+      gain.gain.exponentialRampToValueAtTime(0.22, now + t.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + t.start + t.duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + t.start);
+      osc.stop(now + t.start + t.duration + 0.02);
+    }
+    window.setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 600);
+  } catch {
+    // Ignore autoplay restrictions before first user gesture
+  }
+}
+
 export interface ShellUserProps {
   userId: string;
   loginId: string;
@@ -106,14 +142,67 @@ export function AppShell({
   const [unreadCount, setUnreadCount] = React.useState(initialUnreadCount);
   const [notifications, setNotifications] =
     React.useState<ShellNotificationItem[]>(initialNotifications);
+  const [liveToast, setLiveToast] = React.useState<{
+    title: string;
+    message: string;
+    actionUrl: string | null;
+  } | null>(null);
   const bellRef = React.useRef<HTMLDivElement | null>(null);
+  const seenIdsRef = React.useRef<Set<string>>(
+    new Set(initialNotifications.map((n) => n.id))
+  );
 
   React.useEffect(() => {
     setUnreadCount(initialUnreadCount);
     setNotifications(initialNotifications);
+    for (const n of initialNotifications) {
+      seenIdsRef.current.add(n.id);
+    }
   }, [initialUnreadCount, initialNotifications]);
 
-  // Poll for new unread alerts every 30s so assigned users & ICC/ICCA see alerts live
+  // Keep the phone / desktop Home Screen app shortcut badge synced with unread count
+  React.useEffect(() => {
+    if (typeof navigator === "undefined") return;
+    if (unreadCount > 0 && typeof navigator.setAppBadge === "function") {
+      navigator.setAppBadge(unreadCount).catch(() => {});
+    } else if (unreadCount === 0 && typeof navigator.clearAppBadge === "function") {
+      navigator.clearAppBadge().catch(() => {});
+    }
+  }, [unreadCount]);
+
+  // Listen for push broadcasts from Service Worker so open tabs chime and pop up immediately
+  React.useEffect(() => {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    function handleSwMessage(event: MessageEvent) {
+      const data = event.data as
+        | {
+            type?: string;
+            payload?: { title?: string; body?: string; url?: string; badgeCount?: number };
+          }
+        | undefined;
+      if (data?.type !== "PROJECT_KOCHI_PUSH" || !data.payload) return;
+      playNotificationChime();
+      setLiveToast({
+        title: data.payload.title || "Project Kochi Alert",
+        message: data.payload.body || "You have a new notification.",
+        actionUrl: data.payload.url || "/notifications",
+      });
+      if (typeof data.payload.badgeCount === "number") {
+        setUnreadCount(data.payload.badgeCount);
+      }
+    }
+    navigator.serviceWorker.addEventListener("message", handleSwMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", handleSwMessage);
+  }, []);
+
+  // Auto-dismiss floating toast after 8 seconds
+  React.useEffect(() => {
+    if (!liveToast) return;
+    const t = window.setTimeout(() => setLiveToast(null), 8000);
+    return () => window.clearTimeout(t);
+  }, [liveToast]);
+
+  // Poll for new unread alerts every 20s so assigned users & ICC/ICCA get instant chime + pop-up
   React.useEffect(() => {
     let cancelled = false;
 
@@ -128,15 +217,28 @@ export function AppShell({
           data?: { unreadCount: number; items: ShellNotificationItem[] };
         };
         if (!cancelled && json.ok && json.data) {
+          const incoming = json.data.items;
+          const brandNew = incoming.find((item) => !seenIdsRef.current.has(item.id));
+          for (const item of incoming) {
+            seenIdsRef.current.add(item.id);
+          }
+          if (brandNew) {
+            playNotificationChime();
+            setLiveToast({
+              title: brandNew.title,
+              message: brandNew.message,
+              actionUrl: brandNew.actionUrl,
+            });
+          }
           setUnreadCount(json.data.unreadCount);
-          setNotifications(json.data.items);
+          setNotifications(incoming);
         }
       } catch {
         // Ignore transient network errors during background polling
       }
     }
 
-    const timer = window.setInterval(refreshUnread, 30000);
+    const timer = window.setInterval(refreshUnread, 20000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
@@ -462,6 +564,39 @@ export function AppShell({
 
         <main className="flex-1 p-4 lg:p-6">{children}</main>
       </div>
+
+      {liveToast && (
+        <div className="fixed bottom-4 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-blue-300 bg-card p-3.5 shadow-xl">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-700">
+              <Bell className="h-3.5 w-3.5 shrink-0" />
+              <span className="line-clamp-1">{liveToast.title}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLiveToast(null)}
+              className="text-muted-foreground hover:text-foreground"
+              aria-label="Dismiss alert"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+            {liveToast.message}
+          </p>
+          {liveToast.actionUrl && (
+            <div className="mt-2 flex justify-end">
+              <Link
+                href={liveToast.actionUrl}
+                onClick={() => setLiveToast(null)}
+                className="text-xs font-semibold text-primary hover:underline"
+              >
+                Open now →
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
