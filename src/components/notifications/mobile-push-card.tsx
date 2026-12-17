@@ -62,6 +62,8 @@ export function MobilePushControl({
         }
       }
 
+      let serverSubscribedCount = 0;
+      let serverConfigured = false;
       try {
         const res = await fetch("/api/push/subscribe", { cache: "no-store" });
         if (res.ok) {
@@ -70,6 +72,8 @@ export function MobilePushControl({
             data?: { configured: boolean; publicKey: string | null; subscribedCount: number };
           };
           if (active && json.ok && json.data) {
+            serverConfigured = json.data.configured;
+            serverSubscribedCount = json.data.subscribedCount;
             setConfigured(json.data.configured);
             setPublicKey(json.data.publicKey);
           }
@@ -82,6 +86,23 @@ export function MobilePushControl({
         try {
           const reg = await navigator.serviceWorker.getRegistration("/sw.js");
           const sub = reg ? await reg.pushManager.getSubscription() : null;
+          if (sub && serverConfigured && serverSubscribedCount === 0) {
+            // Re-bind existing device push subscription to the currently logged-in user
+            const subJson = sub.toJSON();
+            if (subJson.endpoint && subJson.keys?.p256dh && subJson.keys?.auth) {
+              await fetch("/api/push/subscribe", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  endpoint: subJson.endpoint,
+                  keys: {
+                    p256dh: subJson.keys.p256dh,
+                    auth: subJson.keys.auth,
+                  },
+                }),
+              }).catch(() => {});
+            }
+          }
           if (active) setIsSubscribed(Boolean(sub));
         } catch {
           // Ignore
@@ -193,22 +214,53 @@ export function MobilePushControl({
     setBusy(true);
     setMessage(null);
     try {
+      // Ensure this device's push subscription is bound to the currently signed-in account
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration("/sw.js");
+        const sub = reg ? await reg.pushManager.getSubscription() : null;
+        if (sub) {
+          const subJson = sub.toJSON();
+          if (subJson.endpoint && subJson.keys?.p256dh && subJson.keys?.auth) {
+            await fetch("/api/push/subscribe", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                endpoint: subJson.endpoint,
+                keys: {
+                  p256dh: subJson.keys.p256dh,
+                  auth: subJson.keys.auth,
+                },
+              }),
+            });
+          }
+        }
+      }
+
       const res = await fetch("/api/push/test", { method: "POST" });
       const data = (await res.json()) as {
         ok: boolean;
-        data?: { sent: number };
+        data?: { sent: number; failed?: number; lastError?: string };
         error?: { message: string };
       };
       if (!res.ok || !data.ok) {
         throw new Error(data.error?.message || "Test alert failed.");
       }
-      setMessage({
-        type: "ok",
-        text:
-          (data.data?.sent ?? 0) > 0
-            ? "Test pop-up alert sent! Check your device notifications."
-            : "No active device subscription found. Click Enable Mobile Alerts first.",
-      });
+      if ((data.data?.sent ?? 0) > 0) {
+        setMessage({
+          type: "ok",
+          text: "Test pop-up alert sent! Check your phone notification banner.",
+        });
+      } else if ((data.data?.failed ?? 0) > 0) {
+        setMessage({
+          type: "err",
+          text: `Push delivery failed (${data.data?.lastError ?? "unknown error"}). Try Disable → Enable again.`,
+        });
+      } else {
+        setMessage({
+          type: "err",
+          text: "No active device subscription found. Click Disable and then Enable Mobile Alerts again.",
+        });
+      }
     } catch (err) {
       setMessage({
         type: "err",

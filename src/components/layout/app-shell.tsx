@@ -170,6 +170,28 @@ export function AppShell({
     }
   }, [unreadCount]);
 
+  // If this phone already granted push notifications, keep its subscription bound to the current signed-in user
+  React.useEffect(() => {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker
+      .getRegistration("/sw.js")
+      .then((reg) => reg?.pushManager?.getSubscription())
+      .then((sub) => {
+        if (!sub) return;
+        const subJson = sub.toJSON();
+        if (!subJson.endpoint || !subJson.keys?.p256dh || !subJson.keys?.auth) return;
+        return fetch("/api/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            endpoint: subJson.endpoint,
+            keys: { p256dh: subJson.keys.p256dh, auth: subJson.keys.auth },
+          }),
+        });
+      })
+      .catch(() => {});
+  }, [user.userId]);
+
   // Listen for push broadcasts from Service Worker so open tabs chime and pop up immediately
   React.useEffect(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;

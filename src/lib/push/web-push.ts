@@ -15,6 +15,19 @@ export function getVapidPublicKey(): string | null {
   return key && key.length > 10 ? key : null;
 }
 
+export function resolveVapidSubject(): string {
+  const raw = process.env.VAPID_SUBJECT?.trim();
+  // Apple Push (web.push.apple.com) rejects `.local` email domains in the VAPID `sub` claim.
+  if (raw && !raw.endsWith(".local") && (raw.startsWith("mailto:") || raw.startsWith("https://"))) {
+    return raw;
+  }
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (appUrl && appUrl.startsWith("https://") && !appUrl.includes("localhost")) {
+    return appUrl;
+  }
+  return "https://pmapp-nu.vercel.app";
+}
+
 export function isWebPushConfigured(): boolean {
   const pub = getVapidPublicKey();
   const priv = process.env.VAPID_PRIVATE_KEY?.trim();
@@ -59,7 +72,7 @@ export function buildSafePushPayload(input: PushPayloadInput): {
 export async function sendPushToUsers(
   userIds: string[],
   input: PushPayloadInput
-): Promise<{ sent: number; failed: number; skipped: boolean }> {
+): Promise<{ sent: number; failed: number; skipped: boolean; lastError?: string }> {
   const uniqueUserIds = Array.from(new Set(userIds)).filter(Boolean);
   if (uniqueUserIds.length === 0 || !isWebPushConfigured()) {
     return { sent: 0, failed: 0, skipped: true };
@@ -67,7 +80,7 @@ export async function sendPushToUsers(
 
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!.trim();
   const privateKey = process.env.VAPID_PRIVATE_KEY!.trim();
-  const subject = process.env.VAPID_SUBJECT?.trim() || "mailto:admin@projectkochi.local";
+  const subject = resolveVapidSubject();
 
   webpush.setVapidDetails(subject, publicKey, privateKey);
 
@@ -111,6 +124,7 @@ export async function sendPushToUsers(
   const staleIds: string[] = [];
   let sent = 0;
   let failed = 0;
+  let lastError: string | undefined;
 
   await Promise.allSettled(
     subscriptions.map(async (sub) => {
@@ -138,6 +152,13 @@ export async function sendPushToUsers(
           typeof err === "object" && err !== null && "statusCode" in err
             ? Number((err as { statusCode?: number }).statusCode)
             : 0;
+        const bodyMsg =
+          typeof err === "object" && err !== null && "body" in err
+            ? String((err as { body?: unknown }).body ?? "")
+            : err instanceof Error
+              ? err.message
+              : "Push delivery error";
+        lastError = statusCode ? `HTTP ${statusCode}: ${bodyMsg.slice(0, 140)}` : bodyMsg.slice(0, 140);
         if (statusCode === 404 || statusCode === 410) {
           staleIds.push(sub.id);
         }
@@ -151,5 +172,5 @@ export async function sendPushToUsers(
       .catch(() => {});
   }
 
-  return { sent, failed, skipped: false };
+  return { sent, failed, skipped: false, lastError };
 }
