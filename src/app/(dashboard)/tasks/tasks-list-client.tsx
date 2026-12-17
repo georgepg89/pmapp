@@ -50,12 +50,16 @@ export function TasksListClient({
   const permSet = React.useMemo(() => new Set(permissions), [permissions]);
   const [viewTab, setViewTab] = React.useState<TaskViewTab>(initialView);
   const [statusFilter, setStatusFilter] = React.useState("ALL");
+  const [quickFilter, setQuickFilter] = React.useState<
+    "ALL" | "OPEN" | "DUE_TODAY" | "OVERDUE" | "COMPLETED"
+  >("ALL");
   const [assigneeFilter, setAssigneeFilter] = React.useState("ALL");
   const [search, setSearch] = React.useState("");
   const [showCreate, setShowCreate] = React.useState(false);
 
   React.useEffect(() => {
     setViewTab(initialView);
+    setQuickFilter("ALL");
   }, [initialView]);
 
   const [title, setTitle] = React.useState("");
@@ -80,12 +84,20 @@ export function TasksListClient({
     [tasks, currentUserId]
   );
 
-  const myStats = React.useMemo(() => {
+  const scopedTasks = React.useMemo(() => {
+    if (viewTab === "mine") return myAssignedTasks;
+    if (viewTab === "created") return createdByMeTasks;
+    return tasks;
+  }, [viewTab, myAssignedTasks, createdByMeTasks, tasks]);
+
+  const tabStats = React.useMemo(() => {
+    let total = 0;
     let open = 0;
     let dueToday = 0;
     let overdue = 0;
     let completed = 0;
-    for (const t of myAssignedTasks) {
+    for (const t of scopedTasks) {
+      total += 1;
       if (t.status === "COMPLETED") {
         completed += 1;
         continue;
@@ -98,17 +110,19 @@ export function TasksListClient({
         else if (d === nowIso) dueToday += 1;
       }
     }
-    return { open, dueToday, overdue, completed };
-  }, [myAssignedTasks, nowIso]);
-
-  const scopedTasks = React.useMemo(() => {
-    if (viewTab === "mine") return myAssignedTasks;
-    if (viewTab === "created") return createdByMeTasks;
-    return tasks;
-  }, [viewTab, myAssignedTasks, createdByMeTasks, tasks]);
+    return { total, open, dueToday, overdue, completed };
+  }, [scopedTasks, nowIso]);
 
   const filtered = scopedTasks.filter((t) => {
     if (statusFilter !== "ALL" && t.status !== statusFilter) return false;
+    if (quickFilter !== "ALL") {
+      const isClosed = t.status === "COMPLETED" || t.status === "CANCELLED";
+      const d = t.dueDate?.slice(0, 10);
+      if (quickFilter === "OPEN" && isClosed) return false;
+      if (quickFilter === "COMPLETED" && t.status !== "COMPLETED") return false;
+      if (quickFilter === "DUE_TODAY" && (isClosed || d !== nowIso)) return false;
+      if (quickFilter === "OVERDUE" && (isClosed || !d || d >= nowIso)) return false;
+    }
     if (viewTab === "all" && assigneeFilter !== "ALL") {
       if (assigneeFilter === "UNASSIGNED" && t.assigneeIds.length > 0) return false;
       if (assigneeFilter !== "UNASSIGNED" && !t.assigneeIds.includes(assigneeFilter)) {
@@ -127,6 +141,7 @@ export function TasksListClient({
 
   function switchView(next: TaskViewTab) {
     setViewTab(next);
+    setQuickFilter("ALL");
     if (next !== "all") setAssigneeFilter("ALL");
   }
 
@@ -246,29 +261,81 @@ export function TasksListClient({
         </button>
       </div>
 
-      {/* Personal Follow-up Summary Strip when viewing "Assigned to Me" */}
-      {viewTab === "mine" && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-lg border border-border bg-card p-3.5">
-            <div className="text-xs text-muted-foreground">My Open Tasks</div>
-            <div className="mt-1 text-2xl font-bold">{myStats.open}</div>
+      {/* Overview Summary Strip across My Tasks, Created by Me, and All Team Tasks */}
+      <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+        <button
+          type="button"
+          onClick={() => setQuickFilter("ALL")}
+          className={`rounded-lg border p-3.5 text-left transition-colors ${
+            quickFilter === "ALL"
+              ? "border-primary bg-primary/5 ring-1 ring-primary"
+              : "border-border bg-card hover:border-primary/40"
+          }`}
+        >
+          <div className="text-xs text-muted-foreground">
+            {viewTab === "mine"
+              ? "My Total Tasks"
+              : viewTab === "created"
+                ? "Created Total"
+                : "Total Team Tasks"}
           </div>
-          <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3.5">
-            <div className="text-xs text-amber-900">Due Today</div>
-            <div className="mt-1 text-2xl font-bold text-amber-800">{myStats.dueToday}</div>
+          <div className="mt-1 text-2xl font-bold">{tabStats.total}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setQuickFilter(quickFilter === "OPEN" ? "ALL" : "OPEN")}
+          className={`rounded-lg border p-3.5 text-left transition-colors ${
+            quickFilter === "OPEN"
+              ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500"
+              : "border-blue-200 bg-blue-50/40 hover:border-blue-400"
+          }`}
+        >
+          <div className="text-xs text-blue-900">Open / Active</div>
+          <div className="mt-1 text-2xl font-bold text-blue-700">{tabStats.open}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setQuickFilter(quickFilter === "DUE_TODAY" ? "ALL" : "DUE_TODAY")}
+          className={`rounded-lg border p-3.5 text-left transition-colors ${
+            quickFilter === "DUE_TODAY"
+              ? "border-amber-500 bg-amber-100/70 ring-1 ring-amber-500"
+              : "border-amber-200 bg-amber-50/50 hover:border-amber-400"
+          }`}
+        >
+          <div className="text-xs text-amber-900">Due Today</div>
+          <div className="mt-1 text-2xl font-bold text-amber-800">{tabStats.dueToday}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setQuickFilter(quickFilter === "OVERDUE" ? "ALL" : "OVERDUE")}
+          className={`rounded-lg border p-3.5 text-left transition-colors ${
+            quickFilter === "OVERDUE"
+              ? "border-red-500 bg-red-100/70 ring-1 ring-red-500"
+              : "border-red-200 bg-red-50/50 hover:border-red-400"
+          }`}
+        >
+          <div className="text-xs text-red-900">Overdue</div>
+          <div className="mt-1 text-2xl font-bold text-red-700">{tabStats.overdue}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setQuickFilter(quickFilter === "COMPLETED" ? "ALL" : "COMPLETED")}
+          className={`col-span-2 rounded-lg border p-3.5 text-left transition-colors sm:col-span-1 ${
+            quickFilter === "COMPLETED"
+              ? "border-emerald-500 bg-emerald-100/70 ring-1 ring-emerald-500"
+              : "border-emerald-200 bg-emerald-50/50 hover:border-emerald-400"
+          }`}
+        >
+          <div className="flex items-center gap-1 text-xs text-emerald-900">
+            <CheckCircle2 className="h-3.5 w-3.5" /> Completed
           </div>
-          <div className="rounded-lg border border-red-200 bg-red-50/50 p-3.5">
-            <div className="text-xs text-red-900">Overdue</div>
-            <div className="mt-1 text-2xl font-bold text-red-700">{myStats.overdue}</div>
-          </div>
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3.5">
-            <div className="flex items-center gap-1 text-xs text-emerald-900">
-              <CheckCircle2 className="h-3.5 w-3.5" /> Completed
-            </div>
-            <div className="mt-1 text-2xl font-bold text-emerald-700">{myStats.completed}</div>
-          </div>
-        </div>
-      )}
+          <div className="mt-1 text-2xl font-bold text-emerald-700">{tabStats.completed}</div>
+        </button>
+      </div>
 
       {showCreate && (
         <Card>
