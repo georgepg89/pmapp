@@ -27,6 +27,8 @@ interface SurveySummary {
   confidentiality: string;
   ownerName: string;
   latestCostLabel: string | null;
+  subVenueCount: number;
+  selectedSubVenueCount: number;
   negotiationStage: string | null;
   checklistCount: number;
   taskCount: number;
@@ -113,7 +115,7 @@ export function SurveysListClient({
       return;
     }
 
-    router.push(`/surveys/${res.data.id}`);
+    router.push(`/surveys/${res.data.id}?tab=checklist`);
     router.refresh();
   }
 
@@ -373,6 +375,9 @@ export function SurveysListClient({
                         <div className="text-xs text-muted-foreground">
                           {s.locationName} • {s.city}
                           {s.distanceFromAirportKm ? ` • ${s.distanceFromAirportKm} km from Airport` : ""}
+                          {s.subVenueCount > 0
+                            ? ` • ${s.selectedSubVenueCount}/${s.subVenueCount} Sub-Venues Selected`
+                            : ""}
                         </div>
                       </td>
                       <td className="py-3 pr-3">
@@ -414,12 +419,20 @@ export function SurveysListClient({
                         <Badge variant="outline">{s.status}</Badge>
                       </td>
                       <td className="py-3 text-right">
-                        <Link
-                          href={`/surveys/${s.id}`}
-                          className="text-xs font-medium text-primary hover:underline"
-                        >
-                          Open →
-                        </Link>
+                        <div className="inline-flex items-center gap-2">
+                          <Link
+                            href={`/surveys/${s.id}?tab=checklist`}
+                            className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                          >
+                            Field Checklist →
+                          </Link>
+                          <Link
+                            href={`/surveys/${s.id}?tab=overview`}
+                            className="text-xs font-medium text-primary hover:underline"
+                          >
+                            Profile
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   );

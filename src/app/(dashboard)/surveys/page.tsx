@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
 import { listSurveys } from "@/modules/surveys/service";
+import { formatInr } from "@/modules/surveys/sub-venue-spec";
 import { SurveysListClient } from "./surveys-list-client";
 
 export default async function SurveysPage() {
@@ -27,6 +28,14 @@ export default async function SurveysPage() {
       surveys={surveys.map((s) => {
         const est = s.costEstimates[0];
         const ver = est?.versions[0];
+        const selectedSubs = s.subVenues.filter((sv) => sv.isSelectedForEvent);
+        const activePool = selectedSubs.length > 0 ? selectedSubs : s.subVenues;
+        const combinedSubCostInr = activePool.reduce(
+          (sum, sv) => sum + Number(sv.totalEstimatedCostInr ?? 0),
+          0
+        );
+        const subVenueCostLabel =
+          combinedSubCostInr > 0 ? formatInr(combinedSubCostInr) : null;
         return {
           id: s.id,
           referenceNo: s.referenceNo,
@@ -45,7 +54,11 @@ export default async function SurveysPage() {
           priority: s.priority,
           confidentiality: s.confidentiality,
           ownerName: s.owner.fullName,
-          latestCostLabel: ver ? `${est.currency} ${ver.grandTotalAmount.toFixed(0)}` : null,
+          latestCostLabel:
+            subVenueCostLabel ??
+            (ver ? `${est.currency} ${ver.grandTotalAmount.toFixed(0)}` : null),
+          subVenueCount: s.subVenues.length,
+          selectedSubVenueCount: selectedSubs.length,
           negotiationStage: s.negotiationThreads[0]?.currentStage ?? null,
           checklistCount: s._count.checklistResponses,
           taskCount: s._count.tasks,

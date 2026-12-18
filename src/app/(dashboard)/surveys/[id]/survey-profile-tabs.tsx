@@ -12,8 +12,12 @@ import {
 } from "./components/survey-overview-tab";
 import {
   ChecklistResponseRow,
-  SurveyChecklistTab,
 } from "./components/survey-checklist-tab";
+import {
+  type SubVenueInspectionItem,
+  SurveySubVenueInspectionTab,
+} from "./components/survey-subvenue-inspection-tab";
+import type { VenueGeneralDetails } from "@/modules/surveys/sub-venue-spec";
 import {
   ObservationRow,
   SurveyObservationsTab,
@@ -31,7 +35,7 @@ import {
 
 const TABS = [
   { id: "overview", label: "A. Overview" },
-  { id: "checklist", label: "B. Checklist" },
+  { id: "checklist", label: "B. Field Checklist & Sub-Venues" },
   { id: "proscons", label: "C. Pros & Cons" },
   { id: "notes", label: "D. General Notes" },
   { id: "research", label: "E. Research" },
@@ -46,7 +50,10 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 export function SurveyProfileTabs({
+  initialTab,
   survey,
+  inspectionDetails,
+  subVenues,
   checklistResponses,
   observations,
   findings,
@@ -62,7 +69,10 @@ export function SurveyProfileTabs({
   roles,
   permissions,
 }: {
+  initialTab?: string;
   survey: SurveyOverviewData;
+  inspectionDetails: VenueGeneralDetails;
+  subVenues: SubVenueInspectionItem[];
   checklistResponses: ChecklistResponseRow[];
   observations: ObservationRow[];
   findings: ResearchFindingRow[];
@@ -78,7 +88,8 @@ export function SurveyProfileTabs({
   roles: Array<{ id: string; code: string; name: string }>;
   permissions: string[];
 }) {
-  const [activeTab, setActiveTab] = React.useState<TabId>("overview");
+  const validTab = TABS.find((t) => t.id === initialTab)?.id ?? "checklist";
+  const [activeTab, setActiveTab] = React.useState<TabId>(validTab);
   const permSet = React.useMemo(() => new Set(permissions), [permissions]);
 
   return (
@@ -148,11 +159,20 @@ export function SurveyProfileTabs({
       )}
 
       {activeTab === "checklist" && (
-        <SurveyChecklistTab
-          surveyId={survey.id}
-          responses={checklistResponses}
+        <SurveySubVenueInspectionTab
+          survey={{
+            id: survey.id,
+            referenceNo: survey.referenceNo,
+            title: survey.title,
+            locationName: survey.locationName,
+            address: survey.address,
+            city: survey.city,
+          }}
+          inspectionDetails={inspectionDetails}
+          subVenues={subVenues}
+          legacyResponses={checklistResponses}
           templates={templates}
-          canEdit={permSet.has("checklist_response:edit")}
+          canEdit={permSet.has("checklist_response:edit") || permSet.has("survey:edit")}
         />
       )}
 

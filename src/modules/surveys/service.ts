@@ -4,6 +4,7 @@ import {
   ObservationType,
   Prisma,
   PriorityLevel,
+  SubVenueType,
   SurveyStatus,
   VenueType,
 } from "@prisma/client";
@@ -15,12 +16,18 @@ import {
   buildSurveyScopeWhere,
   canAccessConfidentialRecord,
   getGrantedConfidentialEntityIds,
+  hasPermission,
   hasRole,
   isCoordinatorRole,
 } from "@/lib/authz/permissions";
 import { recordActivityLog } from "@/lib/audit/logger";
 import { DomainConflictError, DomainNotFoundError } from "@/lib/actions/result";
 import type { RequestMetadata } from "@/modules/users/service";
+import {
+  computeSubVenueTotals,
+  type SubVenueResponsesMap,
+  type VenueGeneralDetails,
+} from "@/modules/surveys/sub-venue-spec";
 
 export async function assertCanAccessSurvey(
   actor: AuthenticatedActor,
@@ -140,6 +147,18 @@ export async function listSurveys(
         orderBy: { updatedAt: "desc" },
         select: { currentStage: true },
       },
+      subVenues: {
+        where: { deletedAt: null },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          subVenueType: true,
+          isSelectedForEvent: true,
+          seatingCapacity: true,
+          totalEstimatedCostInr: true,
+        },
+      },
       _count: {
         select: {
           assignments: true,
@@ -169,6 +188,13 @@ export async function getSurveyProfile(
           user: {
             select: { id: true, loginId: true, fullName: true, jobTitle: true, department: true },
           },
+        },
+      },
+      subVenues: {
+        where: { deletedAt: null },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        include: {
+          inspectedBy: { select: { id: true, fullName: true, loginId: true } },
         },
       },
       checklistResponses: {
@@ -778,5 +804,305 @@ export async function revokeConfidentialAccess(
       },
       tx
     );
+  });
+}
+
+function assertCanPerformFieldInspection(actor: AuthenticatedActor) {
+  if (
+    !hasPermission(actor, "checklist_response:edit") &&
+    !hasPermission(actor, "survey:edit")
+  ) {
+    throw new AuthorizationError(
+      "You do not have permission to edit venue inspection checklists.",
+      "FORBIDDEN"
+    );
+  }
+}
+
+async function syncSurveyAggregatesFromSelectedSubVenues(
+  tx: Prisma.TransactionClient,
+  surveyId: string
+) {
+  const activeSubs = await tx.venueSubInspection.findMany({
+    where: { surveyId, deletedAt: null },
+    select: {
+      subVenueType: true,
+      isSelectedForEvent: true,
+      seatingCapacity: true,
+      parkingCapacity: true,
+    },
+  });
+
+  if (activeSubs.length === 0) return;
+
+  const selected = activeSubs.filter((s) => s.isSelectedForEvent);
+  const pool = selected.length > 0 ? selected : activeSubs;
+
+  const totalSeating = pool.reduce((sum, s) => sum + (s.seatingCapacity ?? 0), 0);
+  const totalParking = pool.reduce((sum, s) => sum + (s.parkingCapacity ?? 0), 0);
+  const hasIndoor = pool.some(
+    (s) => s.subVenueType === "INDOOR_HALL" || s.subVenueType === "EXHIBITION_HALL"
+  );
+  const hasOutdoor = pool.some((s) => s.subVenueType === "OUTDOOR");
+  const derivedVenueType: VenueType =
+    hasIndoor && hasOutdoor ? "HYBRID" : hasOutdoor ? "OUTDOOR" : "INDOOR";
+
+  await tx.survey.update({
+    where: { id: surveyId },
+    data: {
+      venueType: derivedVenueType,
+      ...(totalSeating > 0 ? { seatingCapacity: totalSeating } : {}),
+      ...(totalParking > 0 ? { parkingCapacity: totalParking } : {}),
+    },
+  });
+}
+
+export async function saveVenueInspectionDetails(
+  actor: AuthenticatedActor,
+  input: VenueGeneralDetails & { surveyId: string },
+  meta: RequestMetadata
+) {
+  assertCanPerformFieldInspection(actor);
+  await assertCanAccessSurvey(actor, input.surveyId, "view");
+
+  const { surveyId, ...details } = input;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.survey.update({
+      where: { id: surveyId },
+      data: {
+        inspectionDetails: details as Prisma.InputJsonValue,
+        updatedById: actor.userId,
+      },
+    });
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "VENUE_INSPECTION_DETAILS_UPDATED",
+        entityType: "Survey",
+        entityId: surveyId,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: { surveyId },
+      },
+      tx
+    );
+  });
+}
+
+export async function createSubVenueInspection(
+  actor: AuthenticatedActor,
+  input: {
+    surveyId: string;
+    name: string;
+    subVenueType: SubVenueType;
+  },
+  meta: RequestMetadata
+) {
+  assertCanPerformFieldInspection(actor);
+  await assertCanAccessSurvey(actor, input.surveyId, "view");
+
+  return prisma.$transaction(async (tx) => {
+    const count = await tx.venueSubInspection.count({
+      where: { surveyId: input.surveyId, deletedAt: null },
+    });
+
+    const created = await tx.venueSubInspection.create({
+      data: {
+        surveyId: input.surveyId,
+        name: input.name,
+        subVenueType: input.subVenueType,
+        sortOrder: count,
+        isSelectedForEvent: true,
+        responses: {},
+        inspectedById: actor.userId,
+        inspectedAt: new Date(),
+      },
+    });
+
+    await syncSurveyAggregatesFromSelectedSubVenues(tx, input.surveyId);
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "SUB_VENUE_CREATED",
+        entityType: "VenueSubInspection",
+        entityId: created.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: {
+          surveyId: input.surveyId,
+          subVenueName: created.name,
+          subVenueType: created.subVenueType,
+        },
+      },
+      tx
+    );
+
+    return created;
+  });
+}
+
+export async function saveSubVenueInspection(
+  actor: AuthenticatedActor,
+  input: {
+    subVenueId: string;
+    name: string;
+    subVenueType: SubVenueType;
+    isSelectedForEvent: boolean;
+    responses: SubVenueResponsesMap;
+  },
+  meta: RequestMetadata
+) {
+  assertCanPerformFieldInspection(actor);
+
+  const existing = await prisma.venueSubInspection.findFirst({
+    where: { id: input.subVenueId, deletedAt: null },
+  });
+
+  if (!existing) {
+    throw new DomainNotFoundError("Sub-venue checklist not found.");
+  }
+
+  await assertCanAccessSurvey(actor, existing.surveyId, "view");
+
+  const totals = computeSubVenueTotals(input.subVenueType, input.responses);
+
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.venueSubInspection.update({
+      where: { id: existing.id },
+      data: {
+        name: input.name,
+        subVenueType: input.subVenueType,
+        isSelectedForEvent: input.isSelectedForEvent,
+        usableAreaSqFt:
+          totals.usableAreaSqFt > 0 ? new Prisma.Decimal(totals.usableAreaSqFt) : null,
+        seatingCapacity: totals.seatingCapacity > 0 ? totals.seatingCapacity : null,
+        parkingCapacity: totals.parkingCars > 0 ? totals.parkingCars : null,
+        quotedRentalInr: new Prisma.Decimal(totals.quotedRentalInr),
+        additionalCostInr: new Prisma.Decimal(totals.additionalCostInr),
+        totalEstimatedCostInr: new Prisma.Decimal(totals.totalEstimatedCostInr),
+        responses: input.responses as Prisma.InputJsonValue,
+        inspectedById: actor.userId,
+        inspectedAt: new Date(),
+      },
+    });
+
+    await syncSurveyAggregatesFromSelectedSubVenues(tx, existing.surveyId);
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "SUB_VENUE_INSPECTION_SAVED",
+        entityType: "VenueSubInspection",
+        entityId: updated.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: {
+          surveyId: existing.surveyId,
+          subVenueName: updated.name,
+          subVenueType: updated.subVenueType,
+          seatingCapacity: totals.seatingCapacity,
+          totalEstimatedCostInr: totals.totalEstimatedCostInr,
+        },
+      },
+      tx
+    );
+
+    return {
+      id: updated.id,
+      surveyId: existing.surveyId,
+      totalEstimatedCostInr: totals.totalEstimatedCostInr,
+    };
+  });
+}
+
+export async function toggleSubVenueSelection(
+  actor: AuthenticatedActor,
+  input: { subVenueId: string; isSelectedForEvent: boolean },
+  meta: RequestMetadata
+) {
+  assertCanPerformFieldInspection(actor);
+
+  const existing = await prisma.venueSubInspection.findFirst({
+    where: { id: input.subVenueId, deletedAt: null },
+  });
+  if (!existing) {
+    throw new DomainNotFoundError("Sub-venue checklist not found.");
+  }
+
+  await assertCanAccessSurvey(actor, existing.surveyId, "view");
+
+  return prisma.$transaction(async (tx) => {
+    await tx.venueSubInspection.update({
+      where: { id: existing.id },
+      data: { isSelectedForEvent: input.isSelectedForEvent },
+    });
+
+    await syncSurveyAggregatesFromSelectedSubVenues(tx, existing.surveyId);
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "SUB_VENUE_SELECTION_TOGGLED",
+        entityType: "VenueSubInspection",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: {
+          surveyId: existing.surveyId,
+          subVenueName: existing.name,
+          isSelectedForEvent: input.isSelectedForEvent,
+        },
+      },
+      tx
+    );
+
+    return { surveyId: existing.surveyId };
+  });
+}
+
+export async function deleteSubVenueInspection(
+  actor: AuthenticatedActor,
+  subVenueId: string,
+  meta: RequestMetadata
+) {
+  assertCanPerformFieldInspection(actor);
+
+  const existing = await prisma.venueSubInspection.findFirst({
+    where: { id: subVenueId, deletedAt: null },
+  });
+  if (!existing) {
+    throw new DomainNotFoundError("Sub-venue checklist not found.");
+  }
+
+  await assertCanAccessSurvey(actor, existing.surveyId, "view");
+
+  return prisma.$transaction(async (tx) => {
+    await tx.venueSubInspection.update({
+      where: { id: existing.id },
+      data: { deletedAt: new Date() },
+    });
+
+    await syncSurveyAggregatesFromSelectedSubVenues(tx, existing.surveyId);
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "SUB_VENUE_DELETED",
+        entityType: "VenueSubInspection",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: {
+          surveyId: existing.surveyId,
+          subVenueName: existing.name,
+        },
+      },
+      tx
+    );
+
+    return { surveyId: existing.surveyId };
   });
 }

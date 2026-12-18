@@ -3,15 +3,21 @@ import { requireSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db/prisma";
 import { listChecklistTemplates } from "@/modules/checklists/service";
 import { getSurveyProfile } from "@/modules/surveys/service";
+import type {
+  SubVenueResponsesMap,
+  VenueGeneralDetails,
+} from "@/modules/surveys/sub-venue-spec";
 import { SurveyProfileTabs } from "./survey-profile-tabs";
 
 export default async function SurveyProfilePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
   const actor = await requireSession();
-  const { id } = await params;
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
 
   try {
     const [profile, templates, teamMembers, roles, costCategories] = await Promise.all([
@@ -36,6 +42,7 @@ export default async function SurveyProfilePage({
 
     return (
       <SurveyProfileTabs
+        initialTab={sp.tab}
         permissions={Array.from(actor.permissions)}
         teamMembers={teamMembers}
         roles={roles}
@@ -44,6 +51,24 @@ export default async function SurveyProfilePage({
           id: t.id,
           name: t.name,
           category: t.category,
+        }))}
+        inspectionDetails={
+          (profile.inspectionDetails as VenueGeneralDetails | null) ?? {}
+        }
+        subVenues={profile.subVenues.map((sv) => ({
+          id: sv.id,
+          name: sv.name,
+          subVenueType: sv.subVenueType,
+          isSelectedForEvent: sv.isSelectedForEvent,
+          usableAreaSqFt: sv.usableAreaSqFt ? sv.usableAreaSqFt.toString() : null,
+          seatingCapacity: sv.seatingCapacity,
+          parkingCapacity: sv.parkingCapacity,
+          quotedRentalInr: sv.quotedRentalInr.toFixed(2),
+          additionalCostInr: sv.additionalCostInr.toFixed(2),
+          totalEstimatedCostInr: sv.totalEstimatedCostInr.toFixed(2),
+          responses: (sv.responses as SubVenueResponsesMap | null) ?? {},
+          inspectedByName: sv.inspectedBy?.fullName ?? null,
+          updatedAt: sv.updatedAt.toISOString(),
         }))}
         survey={{
           id: profile.id,

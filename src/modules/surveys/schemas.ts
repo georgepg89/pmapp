@@ -3,6 +3,7 @@ import {
   ConfidentialityLevel,
   ObservationType,
   PriorityLevel,
+  SubVenueType,
   SurveyStatus,
   VenueType,
 } from "@prisma/client";
@@ -108,3 +109,41 @@ export const grantConfidentialAccessSchema = z
   .refine((v) => Boolean(v.granteeUserId || v.granteeRoleId), {
     message: "Select either a user or a role to grant confidential access.",
   });
+
+export const saveVenueInspectionDetailsSchema = z.object({
+  surveyId: z.string().uuid(),
+  inspectionDateTime: z.string().trim().max(120).optional().or(z.literal("")),
+  contactPersonName: z.string().trim().max(250).optional().or(z.literal("")),
+  contactPersonComments: z.string().trim().max(2000).optional().or(z.literal("")),
+  teamResponsiveness: z.string().trim().max(150).optional().or(z.literal("")),
+  teamResponsivenessComments: z.string().trim().max(2000).optional().or(z.literal("")),
+  decisionMakerStatus: z.string().trim().max(200).optional().or(z.literal("")),
+  decisionMakerComments: z.string().trim().max(2000).optional().or(z.literal("")),
+  availableDates: z.string().trim().max(300).optional().or(z.literal("")),
+  availableDatesComments: z.string().trim().max(2000).optional().or(z.literal("")),
+  generalVenueComments: z.string().trim().max(3000).optional().or(z.literal("")),
+});
+
+const subVenueAnswerSchema = z.object({
+  value: z.union([z.string().max(4000), z.number()]).optional().nullable(),
+  comment: z.string().max(3000).optional().nullable(),
+});
+
+export const createSubVenueSchema = z.object({
+  surveyId: z.string().uuid(),
+  name: z.string().trim().min(2, "Sub-venue name is required").max(180),
+  subVenueType: z.nativeEnum(SubVenueType),
+});
+
+export const saveSubVenueInspectionSchema = z.object({
+  subVenueId: z.string().uuid(),
+  name: z.string().trim().min(2, "Sub-venue name is required").max(180),
+  subVenueType: z.nativeEnum(SubVenueType),
+  isSelectedForEvent: z.boolean().default(true),
+  responses: z.record(z.string().max(100), subVenueAnswerSchema).default({}),
+});
+
+export const toggleSubVenueSelectionSchema = z.object({
+  subVenueId: z.string().uuid(),
+  isSelectedForEvent: z.boolean(),
+});
