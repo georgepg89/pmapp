@@ -41,10 +41,7 @@ import {
   type SubVenueTypeCode,
   type VenueGeneralDetails,
 } from "@/modules/surveys/sub-venue-spec";
-import {
-  type ChecklistResponseRow,
-  SurveyChecklistTab,
-} from "./survey-checklist-tab";
+import type { ChecklistResponseRow } from "./survey-checklist-tab";
 
 export interface SubVenueInspectionItem {
   id: string;
@@ -156,7 +153,6 @@ export function SurveySubVenueInspectionTab({
   const [newSubName, setNewSubName] = React.useState("");
   const [newSubType, setNewSubType] = React.useState<SubVenueTypeCode>("INDOOR_HALL");
   const [creatingSub, setCreatingSub] = React.useState(false);
-  const [showLegacy, setShowLegacy] = React.useState(false);
 
   const [feedback, setFeedback] = React.useState<{ type: "ok" | "err"; text: string } | null>(
     null
@@ -1127,30 +1123,6 @@ export function SurveySubVenueInspectionTab({
               )}
             </CardContent>
           </Card>
-        </div>
-      )}
-
-      {/* Optional Custom / Legacy Checklist Templates Section */}
-      {(legacyResponses.length > 0 || templates.length > 0) && (
-        <div className="pt-2">
-          <button
-            type="button"
-            onClick={() => setShowLegacy((v) => !v)}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-          >
-            {showLegacy ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            Custom Admin Checklist Templates ({legacyResponses.length} items)
-          </button>
-          {showLegacy && (
-            <div className="mt-3">
-              <SurveyChecklistTab
-                surveyId={survey.id}
-                responses={legacyResponses}
-                templates={templates}
-                canEdit={canEdit}
-              />
-            </div>
-          )}
         </div>
       )}
     </div>

@@ -149,10 +149,10 @@ export function SurveysListClient({
 
       {showCreate && canCreate && (
         <Card>
-          <CardHeader>
-            <CardTitle>Add Candidate Event Venue (Kochi)</CardTitle>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Add New Venue for Field Inspection</CardTitle>
             <CardDescription>
-              Capture Indoor/Outdoor type, seating & parking capacity, and site visit details.
+              Enter the venue name and location — you will add Indoor, Exhibition, or Outdoor sub-venues on the next screen.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -164,53 +164,26 @@ export function SurveysListClient({
               )}
               <Input
                 required
-                placeholder="Venue Name / Survey Title *"
+                placeholder="Venue Name * (e.g. Bolgatty Palace / Adlux)"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
               <Input
                 required
-                placeholder="Area / Landmark in Kochi (e.g. Bolgatty, Angamaly) *"
+                placeholder="Area / Locality * (e.g. Mulavukad, Angamaly)"
                 value={locationName}
                 onChange={(e) => setLocationName(e.target.value)}
               />
-              <select
-                className="h-9 rounded-md border border-input bg-card px-2 text-sm"
-                value={venueType}
-                onChange={(e) => setVenueType(e.target.value)}
-              >
-                <option value="INDOOR">Venue Type: Indoor Hall / Convention Centre</option>
-                <option value="OUTDOOR">Venue Type: Outdoor Ground / Lawn</option>
-                <option value="HYBRID">Venue Type: Hybrid (Indoor + Outdoor)</option>
-              </select>
-
               <Input
-                type="number"
-                min={0}
-                placeholder="Seating Capacity (e.g. 10000)"
-                value={seatingCapacity}
-                onChange={(e) => setSeatingCapacity(e.target.value)}
+                required
+                placeholder="City *"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
               />
-              <Input
-                type="number"
-                min={0}
-                placeholder="Parking Capacity (cars / buses)"
-                value={parkingCapacity}
-                onChange={(e) => setParkingCapacity(e.target.value)}
-              />
-              <Input
-                type="number"
-                step="any"
-                min={0}
-                placeholder="Distance from Kochi Airport (km)"
-                value={distanceFromAirportKm}
-                onChange={(e) => setDistanceFromAirportKm(e.target.value)}
-              />
-
               <Input
                 required
                 className="md:col-span-2"
-                placeholder="Full Street Address *"
+                placeholder="Address / Landmark *"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
               />
@@ -220,51 +193,9 @@ export function SurveysListClient({
                 value={surveyDate}
                 onChange={(e) => setSurveyDate(e.target.value)}
               />
-              <Input
-                required
-                placeholder="City *"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-              />
-              <Input
-                placeholder="State"
-                value={state}
-                onChange={(e) => setState(e.target.value)}
-              />
-              <Input
-                required
-                placeholder="Country *"
-                value={country}
-                onChange={(e) => setCountry(e.target.value)}
-              />
-              <select
-                className="h-9 rounded-md border border-input bg-card px-2 text-sm"
-                value={priority}
-                onChange={(e) => setPriority(e.target.value)}
-              >
-                <option value="LOW">Priority: Low</option>
-                <option value="MEDIUM">Priority: Medium</option>
-                <option value="HIGH">Priority: High</option>
-                <option value="CRITICAL">Priority: Top Contender (Critical)</option>
-              </select>
-              <select
-                className="h-9 rounded-md border border-input bg-card px-2 text-sm"
-                value={confidentiality}
-                onChange={(e) => setConfidentiality(e.target.value)}
-              >
-                <option value="GENERAL">Confidentiality: General</option>
-                <option value="INTERNAL">Confidentiality: Internal</option>
-                <option value="CONFIDENTIAL">Confidentiality: Confidential</option>
-                <option value="HIGHLY_CONFIDENTIAL">Confidentiality: Highly Confidential</option>
-              </select>
-              <Input
-                placeholder="Notes / Initial Impression"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
               <div className="space-y-1.5 md:col-span-3">
                 <label className="text-xs font-medium text-muted-foreground">
-                  Assign Visit Team
+                  Assign Field Inspection Team (optional)
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {teamMembers.map((m) => {
@@ -286,7 +217,7 @@ export function SurveysListClient({
                             : "border-border bg-card hover:bg-accent"
                         }`}
                       >
-                        {m.fullName} ({m.loginId})
+                        {m.fullName}
                       </button>
                     );
                   })}
@@ -294,7 +225,7 @@ export function SurveysListClient({
               </div>
               <div className="md:col-span-3">
                 <Button type="submit" disabled={saving}>
-                  {saving ? "Adding..." : "Save Candidate Venue"}
+                  {saving ? "Creating..." : "Add Venue & Start Field Checklist →"}
                 </Button>
               </div>
             </form>
@@ -419,20 +350,12 @@ export function SurveysListClient({
                         <Badge variant="outline">{s.status}</Badge>
                       </td>
                       <td className="py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <Link
-                            href={`/surveys/${s.id}?tab=checklist`}
-                            className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                          >
-                            Field Checklist →
-                          </Link>
-                          <Link
-                            href={`/surveys/${s.id}?tab=overview`}
-                            className="text-xs font-medium text-primary hover:underline"
-                          >
-                            Profile
-                          </Link>
-                        </div>
+                        <Link
+                          href={`/surveys/${s.id}?tab=checklist`}
+                          className="inline-flex items-center rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                        >
+                          Open Venue →
+                        </Link>
                       </td>
                     </tr>
                   );

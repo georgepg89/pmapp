@@ -64,6 +64,10 @@ export function SurveyOverviewTab({
   canManageConfidential: boolean;
 }) {
   const router = useRouter();
+  const [title, setTitle] = React.useState(survey.title);
+  const [locationName, setLocationName] = React.useState(survey.locationName);
+  const [address, setAddress] = React.useState(survey.address);
+  const [city, setCity] = React.useState(survey.city);
   const [status, setStatus] = React.useState(survey.status);
   const [priority, setPriority] = React.useState(survey.priority);
   const [confidentiality, setConfidentiality] = React.useState(survey.confidentiality);
@@ -94,10 +98,10 @@ export function SurveyOverviewTab({
     setFeedback(null);
     const res = await updateSurveyAction({
       surveyId: survey.id,
-      title: survey.title,
-      locationName: survey.locationName,
-      address: survey.address,
-      city: survey.city,
+      title,
+      locationName,
+      address,
+      city,
       state: survey.state ?? "",
       country: survey.country,
       latitude: survey.latitude ? Number(survey.latitude) : null,
@@ -172,133 +176,112 @@ export function SurveyOverviewTab({
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Location & Evaluation Details</CardTitle>
+            <CardTitle>Venue Information &amp; Status</CardTitle>
             <CardDescription>
-              Created by {survey.createdByName} on {survey.createdAt.slice(0, 10)}
+              Created by {survey.createdByName} on {survey.createdAt.slice(0, 10)} • Owner:{" "}
+              {survey.ownerName}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <div>
-                <span className="text-xs text-muted-foreground">Location Name</span>
-                <div className="font-medium">{survey.locationName}</div>
-              </div>
-              <div>
-                <span className="text-xs text-muted-foreground">Survey Date</span>
-                <div className="font-medium">{survey.surveyDate.slice(0, 10)}</div>
-              </div>
-              <div className="col-span-2">
-                <span className="text-xs text-muted-foreground">Address</span>
-                <div>
-                  {survey.address}, {survey.city}
-                  {survey.state ? `, ${survey.state}` : ""}, {survey.country}
+            <form onSubmit={handleSaveOverview} className="space-y-3">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Venue Name</label>
+                  <Input
+                    disabled={!canEdit}
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Area / Locality
+                  </label>
+                  <Input
+                    disabled={!canEdit}
+                    required
+                    value={locationName}
+                    onChange={(e) => setLocationName(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Address</label>
+                  <Input
+                    disabled={!canEdit}
+                    required
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">City</label>
+                  <Input
+                    disabled={!canEdit}
+                    required
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                  />
                 </div>
               </div>
-              <div>
-                <span className="text-xs text-muted-foreground">GPS Coordinates</span>
-                <div className="font-mono text-xs">
-                  {survey.latitude && survey.longitude
-                    ? `${survey.latitude}, ${survey.longitude}`
-                    : "Not specified"}
-                </div>
-              </div>
-              <div>
-                <span className="text-xs text-muted-foreground">Owner</span>
-                <div className="font-medium">{survey.ownerName}</div>
-              </div>
-            </div>
 
-            <form onSubmit={handleSaveOverview} className="space-y-3 border-t border-border pt-4">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <select
-                  disabled={!canEdit}
-                  className="h-9 rounded-md border border-input bg-card px-2 text-xs"
-                  value={venueType}
-                  onChange={(e) => setVenueType(e.target.value)}
-                >
-                  <option value="INDOOR">Indoor</option>
-                  <option value="OUTDOOR">Outdoor</option>
-                  <option value="HYBRID">Hybrid</option>
-                </select>
-                <Input
-                  disabled={!canEdit}
-                  type="number"
-                  min={0}
-                  placeholder="Capacity (pax)"
-                  value={seatingCapacity}
-                  onChange={(e) => setSeatingCapacity(e.target.value)}
-                />
-                <Input
-                  disabled={!canEdit}
-                  type="number"
-                  min={0}
-                  placeholder="Parking slots"
-                  value={parkingCapacity}
-                  onChange={(e) => setParkingCapacity(e.target.value)}
-                />
-                <Input
-                  disabled={!canEdit}
-                  type="number"
-                  step="any"
-                  min={0}
-                  placeholder="Airport (km)"
-                  value={distanceFromAirportKm}
-                  onChange={(e) => setDistanceFromAirportKm(e.target.value)}
-                />
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Status</label>
+                  <select
+                    disabled={!canEdit}
+                    className="h-9 w-full rounded-md border border-input bg-card px-2 text-xs"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                  >
+                    <option value="DRAFT">Draft</option>
+                    <option value="PLANNED">Planned</option>
+                    <option value="IN_PROGRESS">Inspection In Progress</option>
+                    <option value="UNDER_REVIEW">Under Review</option>
+                    <option value="APPROVED">Shortlisted / Approved</option>
+                    <option value="ON_HOLD">On Hold</option>
+                    <option value="COMPLETED">Finalized</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Airport Distance (km)
+                  </label>
+                  <Input
+                    disabled={!canEdit}
+                    type="number"
+                    step="any"
+                    min={0}
+                    placeholder="e.g. 22"
+                    value={distanceFromAirportKm}
+                    onChange={(e) => setDistanceFromAirportKm(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Access Level</label>
+                  <select
+                    disabled={!canEdit}
+                    className="h-9 w-full rounded-md border border-input bg-card px-2 text-xs"
+                    value={confidentiality}
+                    onChange={(e) => setConfidentiality(e.target.value)}
+                  >
+                    <option value="GENERAL">General</option>
+                    <option value="INTERNAL">Internal Team</option>
+                    <option value="CONFIDENTIAL">Confidential</option>
+                    <option value="HIGHLY_CONFIDENTIAL">Highly Confidential</option>
+                  </select>
+                </div>
               </div>
-              <div className="grid grid-cols-3 gap-2">
-                <select
-                  disabled={!canEdit}
-                  className="h-9 rounded-md border border-input bg-card px-2 text-xs"
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option value="DRAFT">Draft</option>
-                  <option value="PLANNED">Planned</option>
-                  <option value="IN_PROGRESS">In Progress</option>
-                  <option value="UNDER_REVIEW">Under Review</option>
-                  <option value="APPROVED">Approved</option>
-                  <option value="ON_HOLD">On Hold</option>
-                  <option value="COMPLETED">Completed</option>
-                </select>
-                <select
-                  disabled={!canEdit}
-                  className="h-9 rounded-md border border-input bg-card px-2 text-xs"
-                  value={priority}
-                  onChange={(e) => setPriority(e.target.value)}
-                >
-                  <option value="LOW">Low</option>
-                  <option value="MEDIUM">Medium</option>
-                  <option value="HIGH">High</option>
-                  <option value="CRITICAL">Critical</option>
-                </select>
-                <select
-                  disabled={!canEdit}
-                  className="h-9 rounded-md border border-input bg-card px-2 text-xs"
-                  value={confidentiality}
-                  onChange={(e) => setConfidentiality(e.target.value)}
-                >
-                  <option value="GENERAL">General</option>
-                  <option value="INTERNAL">Internal</option>
-                  <option value="CONFIDENTIAL">Confidential</option>
-                  <option value="HIGHLY_CONFIDENTIAL">Highly Confidential</option>
-                </select>
-              </div>
-              <Input
-                disabled={!canEdit}
-                placeholder="General Description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
+
               <textarea
                 disabled={!canEdit}
                 rows={3}
                 className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm"
-                placeholder="Overall site evaluation summary..."
+                placeholder="Overall venue evaluation notes..."
                 value={overallEvaluation}
                 onChange={(e) => setOverallEvaluation(e.target.value)}
               />
-              {canEdit && <Button type="submit">Save Overview</Button>}
+              {canEdit && <Button type="submit" size="sm">Save Venue Info</Button>}
             </form>
           </CardContent>
         </Card>
@@ -317,11 +300,14 @@ export function SurveyOverviewTab({
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Shield className="h-4 w-4 text-primary" /> Confidentiality Access Control
-              </CardTitle>
+          {(confidentiality === "CONFIDENTIAL" ||
+            confidentiality === "HIGHLY_CONFIDENTIAL" ||
+            survey.confidentialGrants.length > 0) && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Shield className="h-4 w-4 text-primary" /> Confidentiality Access Control
+                </CardTitle>
               <CardDescription>
                 Explicit grants required when survey classification is Confidential or Highly Confidential.
               </CardDescription>
@@ -394,6 +380,7 @@ export function SurveyOverviewTab({
               </div>
             </CardContent>
           </Card>
+          )}
         </div>
       </div>
     </div>

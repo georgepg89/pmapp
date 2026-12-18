@@ -13,7 +13,6 @@ import {
   Check,
   CheckCheck,
   CheckSquare,
-  ClipboardList,
   Compass,
   FileBarChart2,
   Handshake,
@@ -118,7 +117,6 @@ const PRIMARY_NAV: NavItem[] = [
 const ADMIN_NAV: NavItem[] = [
   { label: "Team Management", href: "/admin/users", icon: Users, requiredPermission: "users:view" },
   { label: "Roles & Permissions", href: "/admin/roles", icon: ShieldCheck, requiredPermission: "permissions:manage" },
-  { label: "Checklist Templates", href: "/admin/checklists", icon: ClipboardList, requiredPermission: "checklist_template:manage" },
   { label: "Activity Log", href: "/admin/audit", icon: Activity, requiredPermission: "audit:view" },
   { label: "Settings", href: "/admin/settings", icon: Settings, requiredPermission: "config:manage" },
 ];
