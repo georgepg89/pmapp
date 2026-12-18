@@ -2,8 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { deleteSurveyAction } from "@/modules/surveys/actions";
 import {
   SurveyOverviewData,
   SurveyOverviewTab,
@@ -32,6 +35,7 @@ type TabId = (typeof TABS)[number]["id"];
 
 export function SurveyProfileTabs({
   initialTab,
+  canDelete = false,
   survey,
   inspectionDetails,
   subVenues,
@@ -43,6 +47,7 @@ export function SurveyProfileTabs({
   permissions,
 }: {
   initialTab?: string;
+  canDelete?: boolean;
   survey: SurveyOverviewData;
   inspectionDetails: VenueGeneralDetails;
   subVenues: SubVenueInspectionItem[];
@@ -61,9 +66,29 @@ export function SurveyProfileTabs({
   roles: Array<{ id: string; code: string; name: string }>;
   permissions: string[];
 }) {
+  const router = useRouter();
   const validTab = TABS.find((t) => t.id === initialTab)?.id ?? "checklist";
   const [activeTab, setActiveTab] = React.useState<TabId>(validTab);
+  const [deleting, setDeleting] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
   const permSet = React.useMemo(() => new Set(permissions), [permissions]);
+
+  async function handleDeleteThisVenue() {
+    const ok = window.confirm(
+      `Delete venue "${survey.referenceNo} — ${survey.title}"?\n\nUse this if you are not proceeding with this venue.`
+    );
+    if (!ok) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const res = await deleteSurveyAction(survey.id);
+    if (!res.ok) {
+      setDeleting(false);
+      setDeleteError(res.error.message);
+      return;
+    }
+    router.push("/surveys");
+    router.refresh();
+  }
 
   return (
     <div className="space-y-6">
@@ -86,15 +111,34 @@ export function SurveyProfileTabs({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline">{survey.status.replace(/_/g, " ")}</Badge>
           {subVenues.length > 0 && (
             <Badge variant="default">
               {subVenues.length} Sub-Venue{subVenues.length === 1 ? "" : "s"}
             </Badge>
           )}
+          {canDelete && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={deleting}
+              onClick={handleDeleteThisVenue}
+              className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {deleting ? "Deleting..." : "Delete Venue"}
+            </Button>
+          )}
         </div>
       </div>
+
+      {deleteError && (
+        <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {deleteError}
+        </div>
+      )}
 
       {/* Clean 3-Tab Bar */}
       <div className="flex gap-2 overflow-x-auto border-b border-border pb-2">

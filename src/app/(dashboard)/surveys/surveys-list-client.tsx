@@ -3,12 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MapPin, Plus } from "lucide-react";
+import { MapPin, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { createSurveyAction } from "@/modules/surveys/actions";
+import { createSurveyAction, deleteSurveyAction } from "@/modules/surveys/actions";
 
 interface SurveySummary {
   id: string;
@@ -32,6 +32,7 @@ interface SurveySummary {
   negotiationStage: string | null;
   checklistCount: number;
   taskCount: number;
+  canDelete: boolean;
 }
 
 export function SurveysListClient({
@@ -68,6 +69,23 @@ export function SurveysListClient({
   const [assignedMemberIds, setAssignedMemberIds] = React.useState<string[]>([]);
   const [feedback, setFeedback] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [deletingId, setDeletingId] = React.useState<string | null>(null);
+
+  async function handleDeleteVenue(s: SurveySummary) {
+    const ok = window.confirm(
+      `Delete venue "${s.referenceNo} — ${s.title}"?\n\nThis removes the venue profile you are not proceeding with from active venue lists.`
+    );
+    if (!ok) return;
+    setDeletingId(s.id);
+    setFeedback(null);
+    const res = await deleteSurveyAction(s.id);
+    setDeletingId(null);
+    if (!res.ok) {
+      setFeedback(res.error.message);
+      return;
+    }
+    router.refresh();
+  }
 
   const filtered = surveys.filter((s) => {
     if (statusFilter !== "ALL" && s.status !== statusFilter) return false;
@@ -350,12 +368,26 @@ export function SurveysListClient({
                         <Badge variant="outline">{s.status}</Badge>
                       </td>
                       <td className="py-3 text-right">
-                        <Link
-                          href={`/surveys/${s.id}?tab=checklist`}
-                          className="inline-flex items-center rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                        >
-                          Open Venue →
-                        </Link>
+                        <div className="inline-flex items-center gap-1.5">
+                          <Link
+                            href={`/surveys/${s.id}?tab=checklist`}
+                            className="inline-flex items-center rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                          >
+                            Open Venue →
+                          </Link>
+                          {s.canDelete && (
+                            <button
+                              type="button"
+                              disabled={deletingId === s.id}
+                              onClick={() => handleDeleteVenue(s)}
+                              className="rounded-md border border-red-200 p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                              title="Delete venue profile"
+                              aria-label={`Delete ${s.title}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );

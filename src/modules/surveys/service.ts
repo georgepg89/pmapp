@@ -1106,3 +1106,68 @@ export async function deleteSubVenueInspection(
     return { surveyId: existing.surveyId };
   });
 }
+
+export function canActorDeleteSurvey(
+  actor: AuthenticatedActor,
+  survey: { ownerId: string; createdById?: string }
+): boolean {
+  if (
+    hasPermission(actor, "survey:delete") ||
+    hasRole(actor, "SUPER_ADMIN") ||
+    hasRole(actor, "ADMIN") ||
+    hasRole(actor, "ICC") ||
+    hasRole(actor, "ICCA")
+  ) {
+    return true;
+  }
+
+  const isOwnerOrCreator =
+    survey.ownerId === actor.userId ||
+    (Boolean(survey.createdById) && survey.createdById === actor.userId);
+
+  return (
+    isOwnerOrCreator &&
+    (hasPermission(actor, "survey:create") || hasPermission(actor, "survey:edit"))
+  );
+}
+
+export async function deleteSurvey(
+  actor: AuthenticatedActor,
+  surveyId: string,
+  meta: RequestMetadata
+) {
+  const existing = await assertCanAccessSurvey(actor, surveyId, "view");
+
+  if (!canActorDeleteSurvey(actor, existing)) {
+    throw new AuthorizationError(
+      "You do not have permission to delete this venue profile.",
+      "FORBIDDEN"
+    );
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.survey.update({
+      where: { id: existing.id },
+      data: {
+        deletedAt: new Date(),
+        updatedById: actor.userId,
+      },
+    });
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "SURVEY_DELETED",
+        entityType: "Survey",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: {
+          referenceNo: existing.referenceNo,
+          title: existing.title,
+        },
+      },
+      tx
+    );
+  });
+}

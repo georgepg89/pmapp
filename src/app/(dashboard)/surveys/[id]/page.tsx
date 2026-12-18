@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db/prisma";
 import { listChecklistTemplates } from "@/modules/checklists/service";
-import { getSurveyProfile } from "@/modules/surveys/service";
+import { canActorDeleteSurvey, getSurveyProfile } from "@/modules/surveys/service";
 import type {
   SubVenueResponsesMap,
   VenueGeneralDetails,
@@ -43,6 +43,10 @@ export default async function SurveyProfilePage({
     return (
       <SurveyProfileTabs
         initialTab={sp.tab}
+        canDelete={canActorDeleteSurvey(actor, {
+          ownerId: profile.ownerId,
+          createdById: profile.createdById,
+        })}
         permissions={Array.from(actor.permissions)}
         teamMembers={teamMembers}
         roles={roles}

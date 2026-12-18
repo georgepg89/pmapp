@@ -32,6 +32,7 @@ vi.mock("@/lib/db/prisma", () => ({
 
 import {
   assertCanAccessSurvey,
+  deleteSurvey,
   getSurveyProfile,
   updateSurvey,
 } from "@/modules/surveys/service";
@@ -216,5 +217,42 @@ describe("Phase 2 Survey Confidentiality, IDOR & Attachment ACLs", () => {
         {}
       )
     ).rejects.toThrowError(DomainConflictError);
+  });
+
+  it("denies deleting another user's venue without survey:delete or ICC/ICCA/ADMIN role, and allows ICC/ADMIN soft-delete", async () => {
+    const regularMember = makeActor({
+      userId: "user-regular",
+      roles: ["RCA"],
+      permissions: new Set(["survey:view", "survey:edit"]),
+    });
+
+    mockPrisma.survey.findFirst.mockResolvedValue({
+      id: "survey-drop",
+      referenceNo: "SRV-2026-0007",
+      title: "Unselected Venue",
+      ownerId: "owner-other",
+      createdById: "owner-other",
+      confidentiality: "INTERNAL",
+      assignments: [{ userId: "user-regular" }],
+    });
+
+    await expect(deleteSurvey(regularMember, "survey-drop", {})).rejects.toThrowError(
+      AuthorizationError
+    );
+
+    const iccLeader = makeActor({
+      userId: "user-icc",
+      roles: ["ICC"],
+      permissions: new Set(["survey:view", "survey:edit"]),
+    });
+
+    mockPrisma.survey.update.mockResolvedValue({});
+    await deleteSurvey(iccLeader, "survey-drop", {});
+
+    expect(mockPrisma.survey.update).toHaveBeenCalledTimes(1);
+    const updateArg = mockPrisma.survey.update.mock.calls[0]![0] as {
+      data: { deletedAt: Date };
+    };
+    expect(updateArg.data.deletedAt).toBeInstanceOf(Date);
   });
 });

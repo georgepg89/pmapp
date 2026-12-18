@@ -28,6 +28,7 @@ import {
   createSubVenueInspection,
   createSurvey,
   deleteSubVenueInspection,
+  deleteSurvey,
   grantConfidentialAccess,
   revokeConfidentialAccess,
   saveSubVenueInspection,
@@ -221,6 +222,24 @@ export async function deleteSubVenueAction(
     const res = await deleteSubVenueInspection(actor, id, await getMeta());
     revalidatePath(`/surveys/${res.surveyId}`);
     revalidatePath("/surveys");
+    return actionSuccess({ deleted: true });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function deleteSurveyAction(
+  surveyId: string
+): Promise<ActionResult<{ deleted: true }>> {
+  try {
+    const actor = await requireSession();
+    const id = z.string().uuid().parse(surveyId);
+    await deleteSurvey(actor, id, await getMeta());
+    revalidatePath("/surveys");
+    revalidatePath("/");
+    revalidatePath("/timeline");
+    revalidatePath("/costs");
+    revalidatePath("/negotiations");
     return actionSuccess({ deleted: true });
   } catch (err) {
     return mapErrorToActionResult(err);
