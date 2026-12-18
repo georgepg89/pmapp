@@ -15,6 +15,7 @@ import {
   Trees,
   Trash2,
   Warehouse,
+  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -94,10 +95,21 @@ export function SurveySubVenueInspectionTab({
   canEdit: boolean;
 }) {
   const router = useRouter();
+  const topRef = React.useRef<HTMLDivElement | null>(null);
 
-  // Top-level Page 1 VENUE DETAILS state
+  const initiallyHasGeneralSaved = Boolean(
+    inspectionDetails.contactPersonName ||
+      inspectionDetails.teamResponsiveness ||
+      inspectionDetails.decisionMakerStatus ||
+      inspectionDetails.availableDateFrom ||
+      inspectionDetails.availableDates ||
+      inspectionDetails.generalVenueComments
+  );
+
+  // Top-level Page 1 VENUE DETAILS state — starts collapsed once saved!
+  const [generalSaved, setGeneralSaved] = React.useState(initiallyHasGeneralSaved);
   const [showGeneralDetails, setShowGeneralDetails] = React.useState(
-    subVenues.length === 0 || Boolean(inspectionDetails.contactPersonName)
+    !initiallyHasGeneralSaved
   );
   const [generalForm, setGeneralForm] = React.useState<VenueGeneralDetails>({
     inspectionDateTime:
@@ -133,10 +145,14 @@ export function SurveySubVenueInspectionTab({
     setSelectedMap(m);
   }, [subVenues]);
 
-  // Active sub-venue editor state
-  const [activeSubVenueId, setActiveSubVenueId] = React.useState<string>(
-    subVenues[0]?.id ?? ""
-  );
+  // Active sub-venue editor state — saved checklists stay CLOSED by default (only brand-new empty ones open)
+  const [activeSubVenueId, setActiveSubVenueId] = React.useState<string>(() => {
+    const brandNewEmpty = subVenues.find(
+      (sv) => Object.keys(sv.responses ?? {}).length === 0
+    );
+    return brandNewEmpty?.id ?? "";
+  });
+  const [showAddSubForm, setShowAddSubForm] = React.useState(subVenues.length === 0);
   const [newSubName, setNewSubName] = React.useState("");
   const [newSubType, setNewSubType] = React.useState<SubVenueTypeCode>("INDOOR_HALL");
   const [creatingSub, setCreatingSub] = React.useState(false);
@@ -168,10 +184,8 @@ export function SurveySubVenueInspectionTab({
       setDraftType(activeSubVenue.subVenueType);
       setDraftResponses(activeSubVenue.responses ?? {});
       setIsDirty(false);
-    } else if (subVenues[0]) {
-      setActiveSubVenueId(subVenues[0].id);
     }
-  }, [activeSubVenue, subVenues]);
+  }, [activeSubVenue]);
 
   // Combined live summary (uses live draft values for active sub-venue!)
   const combinedSummary = React.useMemo(() => {
@@ -199,7 +213,9 @@ export function SurveySubVenueInspectionTab({
       setFeedback({ type: "err", text: res.error.message });
       return;
     }
-    setFeedback({ type: "ok", text: "Venue contact & visit details saved." });
+    setGeneralSaved(true);
+    setShowGeneralDetails(false);
+    setFeedback({ type: "ok", text: "✓ Venue contact & visit details saved." });
     router.refresh();
   }
 
@@ -219,10 +235,11 @@ export function SurveySubVenueInspectionTab({
       return;
     }
     setNewSubName("");
+    setShowAddSubForm(false);
     setActiveSubVenueId(res.data.id);
     setFeedback({
       type: "ok",
-      text: `Created sub-venue checklist (${SUB_VENUE_TYPE_LABELS[newSubType]}). Fill in the questions below.`,
+      text: `Created sub-venue checklist (${SUB_VENUE_TYPE_LABELS[newSubType]}). Fill in the questions below and tap Save when finished.`,
     });
     router.refresh();
   }
@@ -293,13 +310,17 @@ export function SurveySubVenueInspectionTab({
       setFeedback({ type: "err", text: res.error.message });
       return;
     }
+    const savedLabel = draftName.trim() || activeSubVenue.name;
     setIsDirty(false);
+    // Automatically collapse the checklist after saving so the screen stays clean and unconfusing
+    setActiveSubVenueId("");
     setFeedback({
       type: "ok",
-      text: `Saved "${draftName || activeSubVenue.name}" — Total Estimated Cost: ${formatInr(
+      text: `✓ Saved "${savedLabel}" — Total Estimated Cost: ${formatInr(
         res.data.totalEstimatedCostInr
-      )}.`,
+      )}. Checklist closed (click "Edit / View" anytime to reopen).`,
     });
+    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     router.refresh();
   }
 
@@ -311,8 +332,7 @@ export function SurveySubVenueInspectionTab({
       return;
     }
     if (activeSubVenueId === subVenueId) {
-      const remaining = subVenues.filter((s) => s.id !== subVenueId);
-      setActiveSubVenueId(remaining[0]?.id ?? "");
+      setActiveSubVenueId("");
     }
     setFeedback({ type: "ok", text: `Removed sub-venue "${subName}".` });
     router.refresh();
@@ -343,30 +363,45 @@ export function SurveySubVenueInspectionTab({
   );
 
   return (
-    <div className="space-y-6">
+    <div ref={topRef} className="space-y-6">
       {feedback && (
         <div
-          className={`rounded-md border p-3 text-sm ${
+          className={`flex items-center justify-between gap-2 rounded-md border p-3 text-sm font-medium ${
             feedback.type === "ok"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              ? "border-emerald-300 bg-emerald-50 text-emerald-900"
               : "border-red-200 bg-red-50 text-red-700"
           }`}
         >
-          {feedback.text}
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-xs opacity-70 hover:opacity-100"
+            aria-label="Dismiss message"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
 
       {/* PART 1: VENUE DETAILS (Top-Level Contact & Visit Header from Page 1 of Checklist) */}
-      <Card>
+      <Card className={generalSaved && !showGeneralDetails ? "border-emerald-200 bg-emerald-50/20" : ""}>
         <CardHeader
           className="cursor-pointer pb-3"
           onClick={() => setShowGeneralDetails((v) => !v)}
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-base">
-                Venue Visit &amp; Contact Details — {survey.title}
-              </CardTitle>
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-base">
+                  Venue Visit &amp; Contact Details — {survey.title}
+                </CardTitle>
+                {generalSaved && (
+                  <Badge variant="success" className="gap-1">
+                    <CheckCircle2 className="h-3 w-3" /> Saved
+                  </Badge>
+                )}
+              </div>
               <CardDescription>
                 {survey.locationName}, {survey.address}, {survey.city}
                 {generalForm.contactPersonName
@@ -374,14 +409,15 @@ export function SurveySubVenueInspectionTab({
                   : " • Tap to fill person contacted, responsiveness & available dates"}
               </CardDescription>
             </div>
-            <Button type="button" variant="ghost" size="sm">
+            <Button type="button" variant="outline" size="sm">
               {showGeneralDetails ? (
                 <>
-                  Hide <ChevronUp className="h-4 w-4" />
+                  Close <ChevronUp className="h-4 w-4" />
                 </>
               ) : (
                 <>
-                  Edit Visit Info <ChevronDown className="h-4 w-4" />
+                  {generalSaved ? "Edit Visit Info" : "Fill Visit Info"}{" "}
+                  <ChevronDown className="h-4 w-4" />
                 </>
               )}
             </Button>
@@ -674,13 +710,26 @@ export function SurveySubVenueInspectionTab({
                           />
                         </td>
                         <td className="px-3 py-2.5">
-                          <button
-                            type="button"
-                            onClick={() => setActiveSubVenueId(sv.id)}
-                            className="font-semibold text-primary hover:underline"
-                          >
-                            {sv.name}
-                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveSubVenueId(isActive ? "" : sv.id)
+                              }
+                              className="font-semibold text-primary hover:underline"
+                            >
+                              {sv.name}
+                            </button>
+                            {sv.totals.answeredCount > 0 ? (
+                              <Badge variant="success" className="gap-1 text-[10px]">
+                                <CheckCircle2 className="h-3 w-3" /> Saved
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px]">
+                                Pending
+                              </Badge>
+                            )}
+                          </div>
                           <div className="text-[11px] text-muted-foreground">
                             {sv.totals.answeredCount}/{sv.totals.totalQuestions} items filled
                           </div>
@@ -723,10 +772,16 @@ export function SurveySubVenueInspectionTab({
                             )}
                             <button
                               type="button"
-                              onClick={() => setActiveSubVenueId(sv.id)}
-                              className="rounded bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:bg-primary/90"
+                              onClick={() =>
+                                setActiveSubVenueId(isActive ? "" : sv.id)
+                              }
+                              className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+                                isActive
+                                  ? "border border-border bg-muted text-foreground hover:bg-accent"
+                                  : "bg-primary text-primary-foreground hover:bg-primary/90"
+                              }`}
                             >
-                              {isActive ? "Editing" : "Open Checklist"}
+                              {isActive ? "Close" : sv.totals.answeredCount > 0 ? "Edit / View" : "Fill Checklist"}
                             </button>
                             {canEdit && (
                               <button
@@ -750,96 +805,125 @@ export function SurveySubVenueInspectionTab({
         </Card>
       )}
 
-      {/* PART 3: ADD NEW SUB-VENUE CHECKLIST (Indoor Hall / Exhibition Hall / Outdoor) */}
-      {canEdit && (
-        <Card className="border-dashed border-primary/40">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">
-              {subVenues.length === 0
-                ? "Step 1: Add Your First Sub-Venue to Start Inspection"
-                : "+ Add Another Sub-Venue Under This Venue"}
-            </CardTitle>
-            <CardDescription>
-              Choose the Sub-Venue Type — the app automatically loads the{" "}
-              <strong>Indoor / Exhibition Hall</strong> checklist or the{" "}
-              <strong>Outdoor Venue</strong> checklist with Indian Rupee (₹) cost fields.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleCreateSubVenue} className="space-y-3">
-              <div className="grid gap-2 sm:grid-cols-3">
-                {(
-                  [
-                    {
-                      code: "INDOOR_HALL",
-                      label: "Indoor Hall / Auditorium",
-                      sub: "Loads Indoor Checklist (₹)",
-                      icon: Building2,
-                    },
-                    {
-                      code: "EXHIBITION_HALL",
-                      label: "Exhibition Hall",
-                      sub: "Loads Indoor/Exhibition Checklist (₹)",
-                      icon: Warehouse,
-                    },
-                    {
-                      code: "OUTDOOR",
-                      label: "Outdoor Ground / Area",
-                      sub: "Loads Outdoor Checklist (₹)",
-                      icon: Trees,
-                    },
-                  ] as const
-                ).map((opt) => {
-                  const Icon = opt.icon;
-                  const selected = newSubType === opt.code;
-                  return (
-                    <button
-                      key={opt.code}
-                      type="button"
-                      onClick={() => setNewSubType(opt.code)}
-                      className={`flex items-start gap-2.5 rounded-lg border p-3 text-left transition-colors ${
-                        selected
-                          ? "border-primary bg-primary/5 ring-1 ring-primary"
-                          : "border-border bg-card hover:border-primary/40"
-                      }`}
-                    >
-                      <Icon
-                        className={`mt-0.5 h-4 w-4 shrink-0 ${
-                          selected ? "text-primary" : "text-muted-foreground"
+      {/* PART 3: ADD NEW SUB-VENUE CHECKLIST (Collapsed into a clean button once sub-venues exist) */}
+      {canEdit &&
+        (subVenues.length > 0 && !showAddSubForm ? (
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setActiveSubVenueId("");
+                setShowAddSubForm(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Add Another Sub-Venue Checklist (Indoor / Exhibition / Outdoor)
+            </Button>
+          </div>
+        ) : (
+          <Card className="border-dashed border-primary/40">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-base">
+                    {subVenues.length === 0
+                      ? "Step 1: Add Your First Sub-Venue to Start Inspection"
+                      : "+ Add Another Sub-Venue Under This Venue"}
+                  </CardTitle>
+                  <CardDescription>
+                    Choose the Sub-Venue Type — the app automatically loads the{" "}
+                    <strong>Indoor / Exhibition Hall</strong> checklist or the{" "}
+                    <strong>Outdoor Venue</strong> checklist with Indian Rupee (₹) cost fields.
+                  </CardDescription>
+                </div>
+                {subVenues.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setShowAddSubForm(false)}
+                  >
+                    Cancel
+                  </Button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleCreateSubVenue} className="space-y-3">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      {
+                        code: "INDOOR_HALL",
+                        label: "Indoor Hall / Auditorium",
+                        sub: "Loads Indoor Checklist (₹)",
+                        icon: Building2,
+                      },
+                      {
+                        code: "EXHIBITION_HALL",
+                        label: "Exhibition Hall",
+                        sub: "Loads Indoor/Exhibition Checklist (₹)",
+                        icon: Warehouse,
+                      },
+                      {
+                        code: "OUTDOOR",
+                        label: "Outdoor Ground / Area",
+                        sub: "Loads Outdoor Checklist (₹)",
+                        icon: Trees,
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const Icon = opt.icon;
+                    const selected = newSubType === opt.code;
+                    return (
+                      <button
+                        key={opt.code}
+                        type="button"
+                        onClick={() => setNewSubType(opt.code)}
+                        className={`flex items-start gap-2.5 rounded-lg border p-3 text-left transition-colors ${
+                          selected
+                            ? "border-primary bg-primary/5 ring-1 ring-primary"
+                            : "border-border bg-card hover:border-primary/40"
                         }`}
-                      />
-                      <div>
-                        <div className="text-xs font-semibold">{opt.label}</div>
-                        <div className="text-[11px] text-muted-foreground">{opt.sub}</div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                      >
+                        <Icon
+                          className={`mt-0.5 h-4 w-4 shrink-0 ${
+                            selected ? "text-primary" : "text-muted-foreground"
+                          }`}
+                        />
+                        <div>
+                          <div className="text-xs font-semibold">{opt.label}</div>
+                          <div className="text-[11px] text-muted-foreground">{opt.sub}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
 
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  required
-                  placeholder={
-                    newSubType === "OUTDOOR"
-                      ? "Sub-Venue Name * (e.g. Sub-Venue 2 — Main Waterfront Lawn)"
-                      : newSubType === "EXHIBITION_HALL"
-                        ? "Sub-Venue Name * (e.g. Sub-Venue 1 — Exhibition Hall A)"
-                        : "Sub-Venue Name * (e.g. Sub-Venue 1 — Grand Indoor Hall)"
-                  }
-                  value={newSubName}
-                  onChange={(e) => setNewSubName(e.target.value)}
-                  className="flex-1"
-                />
-                <Button type="submit" disabled={creatingSub}>
-                  <Plus className="h-4 w-4" />
-                  {creatingSub ? "Creating..." : "Start Sub-Venue Checklist"}
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    required
+                    placeholder={
+                      newSubType === "OUTDOOR"
+                        ? "Sub-Venue Name * (e.g. Sub-Venue 2 — Main Waterfront Lawn)"
+                        : newSubType === "EXHIBITION_HALL"
+                          ? "Sub-Venue Name * (e.g. Sub-Venue 1 — Exhibition Hall A)"
+                          : "Sub-Venue Name * (e.g. Sub-Venue 1 — Grand Indoor Hall)"
+                    }
+                    value={newSubName}
+                    onChange={(e) => setNewSubName(e.target.value)}
+                    className="flex-1"
+                  />
+                  <Button type="submit" disabled={creatingSub}>
+                    <Plus className="h-4 w-4" />
+                    {creatingSub ? "Creating..." : "Start Sub-Venue Checklist"}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        ))}
 
       {/* PART 4: ACTIVE SUB-VENUE FIELD CHECKLIST */}
       {activeSubVenue && (
@@ -909,21 +993,31 @@ export function SurveySubVenueInspectionTab({
                   </span>
                 </div>
 
-                {canEdit && (
+                <div className="flex items-center gap-2">
+                  {canEdit && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={handleSaveActiveSubVenue}
+                      disabled={savingSub}
+                    >
+                      <Save className="h-4 w-4" />
+                      {savingSub
+                        ? "Saving..."
+                        : isDirty
+                          ? "Save & Close *"
+                          : "Save & Close"}
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     size="sm"
-                    onClick={handleSaveActiveSubVenue}
-                    disabled={savingSub}
+                    variant="outline"
+                    onClick={() => setActiveSubVenueId("")}
                   >
-                    <Save className="h-4 w-4" />
-                    {savingSub
-                      ? "Saving..."
-                      : isDirty
-                        ? "Save Checklist *"
-                        : "Save Checklist"}
+                    <X className="h-4 w-4" /> Close
                   </Button>
-                )}
+                </div>
               </div>
             </div>
           </div>
@@ -1027,7 +1121,7 @@ export function SurveySubVenueInspectionTab({
                     disabled={savingSub}
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    {savingSub ? "Saving..." : `Save "${draftName}" Checklist`}
+                    {savingSub ? "Saving..." : `Save & Close "${draftName}" Checklist`}
                   </Button>
                 </div>
               )}
