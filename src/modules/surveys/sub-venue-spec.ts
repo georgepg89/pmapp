@@ -1195,7 +1195,7 @@ export const OUTDOOR_SECTIONS: SubVenueSection[] = [
         key: "keyAdvantages",
         label: "Key advantages or positive features of this outdoor sub-venue",
         inputType: "textarea",
-        placeholder: "List strengths (e.g. fits all 10,000 pax in single span, highway access)...",
+        placeholder: "List strengths (e.g. scalable open span, highway access, ample parking)...",
         allowComment: false,
       },
       {
