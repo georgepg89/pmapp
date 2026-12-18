@@ -8,6 +8,8 @@ export const SUB_VENUE_TYPE_LABELS: Record<SubVenueTypeCode, string> = {
 
 export interface VenueGeneralDetails {
   inspectionDateTime?: string;
+  availableDateFrom?: string;
+  availableDateTo?: string;
   contactPersonName?: string;
   contactPersonComments?: string;
   teamResponsiveness?: string;
@@ -52,7 +54,15 @@ export interface SubVenueQuestion {
   unit?: string;
   placeholder?: string;
   allowComment?: boolean;
+  /** When inputType === "inr", marks how this standalone figure rolls into totals */
   costBucket?: "rental" | "addon" | "taxes";
+  /**
+   * Standardized inline ₹ Cost (in Figures) paired directly with a facility/area question!
+   * Stored under `responses[costKey].value` so every cost-bearing area has a uniform ₹ figures box.
+   */
+  costKey?: string;
+  costLabel?: string;
+  costPairBucket?: "rental" | "addon" | "taxes";
   metricKey?: SubVenueMetricKey;
 }
 
@@ -72,7 +82,7 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
       {
         key: "usableAreaSqFt",
         label: "Total usable area of the hall (in sq. ft.)",
-        helperText: "If measured in sq. m., note dimensions/sq. m. in comments (1 sq. m. ≈ 10.76 sq. ft.).",
+        helperText: "Enter area in figures (sq. ft.). If measured in sq. m., note in comments (1 sq. m. ≈ 10.76 sq. ft.).",
         inputType: "number",
         unit: "sq. ft.",
         placeholder: "e.g. 45000",
@@ -133,152 +143,124 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
   },
   {
     id: "technical_structure",
-    title: "2. Internet, AC, AV, Flooring, Lighting, Power & Roof",
-    description: "Built-in technical facilities, structural condition, and estimated additional ₹ costs.",
+    title: "2. Internet, AC, AV, Flooring, Lighting, Acoustics, Power & Roof (with ₹ Figures)",
+    description: "Select facility status from dropdown and enter any additional cost in standard ₹ figures (leave 0 if included).",
     questions: [
       {
         key: "wifiAvailable",
-        label: "Is built-in Wi-Fi / internet access available?",
+        label: "Built-in Wi-Fi / Internet Access",
         inputType: "dropdown",
         options: [
-          "Yes — High-speed Dedicated Bandwidth",
-          "Yes — Basic / Limited Bandwidth",
-          "No — External Connection Needed",
+          "Yes — High-speed Dedicated (Included)",
+          "Yes — Basic / Paid Upgrade Required",
+          "No — External Internet Setup Required",
         ],
+        costKey: "costInternetInr",
+        costLabel: "Additional Internet Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costInternetInr",
-        label: "Additional cost, if any, for internet access (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "acAvailable",
-        label: "Is air-conditioning available? (Note capacity, coverage & condition in comments)",
+        label: "Air-Conditioning (capacity, coverage & condition)",
         inputType: "dropdown",
         options: [
-          "Yes — Central AC (Good Condition & Full Coverage)",
-          "Yes — AC Available (Partial / Needs Check)",
-          "No Air-Conditioning (External Cooling Needed)",
+          "Yes — Central AC (Included in Rent)",
+          "Yes — Central AC (Charged Extra / Per Hour)",
+          "Partial AC — Supplemental Cooling Needed",
+          "No Air-Conditioning — External Cooling Needed",
         ],
+        costKey: "costAcInr",
+        costLabel: "Additional AC Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costAcInr",
-        label: "Additional cost for air-conditioning (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "audioPaAvailable",
-        label: "Is an audio / public-address (PA) system available?",
+        label: "Audio / Public-Address (PA) System",
         inputType: "dropdown",
         options: [
-          "Yes — Event-Grade PA System (Good Condition)",
+          "Yes — Event-Grade PA System (Included)",
           "Yes — Basic PA Only (Additional Sound Required)",
-          "No — Full External Sound Required",
+          "No — Full External Audio System Required",
         ],
+        costKey: "costAudioInr",
+        costLabel: "Additional Audio / PA Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
       },
       {
         key: "videoProjectionAvailable",
-        label: "Is a video / projection / LED screen system available?",
+        label: "Video / Projection / LED Screen System",
         inputType: "dropdown",
         options: [
-          "Yes — LED Screens / Projectors Available",
-          "Yes — Basic Screens Only (Upgrade Needed)",
-          "No — External LED / Projection Required",
+          "Yes — LED Screens / Projectors (Included)",
+          "Yes — Basic Screens Only (Additional AV Needed)",
+          "No — External LED / Video Setup Required",
         ],
+        costKey: "costAvInr",
+        costLabel: "Additional Video / AV Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costAvInr",
-        label: "Estimated cost of additional audio-visual equipment or setup required (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "floorTypeCondition",
-        label: "Floor type and present condition",
+        label: "Floor Type, Matting & Floor Preparation",
         inputType: "dropdown",
         options: [
           "Tiles / Marble / Granite — Good Condition",
           "Concrete — Good Condition",
           "Carpeted / Matting — Good Condition",
-          "Worn / Uneven — Matting or Preparation Required",
+          "Needs Carpet / Matting / Floor Preparation",
           "Other (specify in comments)",
         ],
+        costKey: "costFlooringInr",
+        costLabel: "Flooring / Matting Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costFlooringInr",
-        label: "Estimated additional cost for flooring / floor preparation / carpeting (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "hallLighting",
-        label: "Is hall lighting adequate for the event?",
+        label: "Hall Lighting Adequacy & Condition",
         inputType: "dropdown",
         options: [
           "Yes — Adequate & Good Condition",
           "Partially Adequate — Extra Lights Needed",
           "Inadequate — Full Event Lighting Required",
         ],
+        costKey: "costLightingInr",
+        costLabel: "Additional Lighting Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costLightingInr",
-        label: "Additional cost for hall / stage lighting (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "acousticsSoundproofing",
-        label: "Is acoustic treatment or soundproofing / sound panelling available?",
+        label: "Acoustic Treatment / Soundproofing / Sound Panelling",
         inputType: "dropdown",
         options: [
           "Yes — Full Acoustic Treatment",
           "Partial Sound Panelling",
-          "No — High Echo / Needs Sound Management",
+          "No — Echo Present (Acoustic Setup Needed)",
         ],
+        costKey: "costAcousticsInr",
+        costLabel: "Acoustic Treatment Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
       },
       {
         key: "powerBackup",
-        label: "Is a reliable power backup (DG) system available? (Note kVA capacity in comments)",
+        label: "Power Backup / DG System (note kVA capacity in comments)",
         inputType: "dropdown",
         options: [
-          "Yes — 100% Backup (Covers AC, Lights & AV)",
-          "Yes — Partial Backup Only (Extra DG Needed)",
+          "Yes — 100% DG Backup Included",
+          "Yes — DG Available (Diesel / Per-Hour Extra)",
+          "Partial Backup Only — Extra DG Hire Needed",
           "No Backup — External Generators Required",
         ],
+        costKey: "costPowerBackupInr",
+        costLabel: "Power Backup / DG Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costPowerBackupInr",
-        label: "Additional cost for power backup / generator / fuel, if required (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "roofType",
@@ -294,30 +276,24 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "roofWallsCondition",
-        label: "Overall condition of the roof and walls",
+        label: "Overall Condition of Roof & Walls (repairs, cleaning or upgrades)",
         inputType: "dropdown",
-        options: ["Excellent", "Good", "Fair", "Poor"],
+        options: ["Excellent", "Good", "Fair — Minor Touch-up", "Poor — Repairs/Cleaning Needed"],
+        costKey: "costRoofWallRepairsInr",
+        costLabel: "Roof / Wall Upgrade Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costRoofWallRepairsInr",
-        label: "Estimated cost of any roof or wall repairs, cleaning or upgrades (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
     ],
   },
   {
     id: "seating_stage",
-    title: "3. Seating Capacity, Chairs & Stage",
-    description: "Fixed/movable seats, total LBD seating capacity, chair hire, and stage setup.",
+    title: "3. Seating Capacity, Chair Hire & Stage (with ₹ Figures)",
+    description: "Fixed/movable seats, total LBD seating capacity, chair hire cost, and stage setup cost.",
     questions: [
       {
         key: "fixedSeatsAvailable",
-        label: "Are fixed seats available? (Note type & total number in comments)",
+        label: "Fixed Seats Available (note type & count in comments)",
         inputType: "dropdown",
         options: [
           "No Fixed Seats (Flat Floor)",
@@ -329,71 +305,71 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "movableChairsAvailable",
-        label: "Are movable / loose chairs available at venue? (Note quantity & armrests in comments)",
+        label: "Movable / Loose Chairs Available at Venue (note quantity & armrests)",
         inputType: "dropdown",
         options: [
-          "Yes — With Armrests",
-          "Yes — Without Armrests",
-          "Mixed Chairs Available",
+          "Yes — With Armrests (Included)",
+          "Yes — Without Armrests (Included)",
+          "Available at Extra Rental",
           "No Movable Chairs Available",
         ],
         allowComment: true,
       },
       {
         key: "seatingCapacity",
-        label: "Total seating capacity achievable (LBD standard)",
+        label: "Total Seating Capacity Achievable (LBD standard)",
         inputType: "number",
         unit: "pax",
-        placeholder: "e.g. 3500",
+        placeholder: "e.g. 4500",
         allowComment: true,
         metricKey: "seatingCapacity",
       },
       {
         key: "additionalChairsToHire",
-        label: "How many additional chairs would need to be hired?",
+        label: "Additional Chairs to Be Hired (Count & ₹ Hire Cost)",
         inputType: "number",
         unit: "chairs",
         placeholder: "e.g. 1500",
+        costKey: "costChairHireInr",
+        costLabel: "Chair Hire Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
         metricKey: "additionalChairs",
       },
       {
-        key: "costChairHireInr",
-        label: "Estimated cost of hiring additional chairs (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
-      },
-      {
         key: "stageSizeMetres",
-        label: "Stage size (length × breadth, in metres)",
+        label: "Stage Size (length × breadth, in metres) & Stage Setup Cost",
         inputType: "text",
-        placeholder: "e.g. 18m × 10m (or Temporary Stage Needed)",
+        placeholder: "e.g. 18m × 10m",
+        costKey: "costStageSetupInr",
+        costLabel: "Stage Setup / Backdrop Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
       },
       {
         key: "stageFacingLights",
-        label: "Are stage-facing / focusing lights available?",
+        label: "Stage-Facing / Focusing Lights",
         inputType: "dropdown",
         options: [
-          "Yes — Adequate & Good Condition",
-          "Yes — Needs Additional Stage Lights",
-          "No — Stage Lights Needed",
+          "Yes — Adequate & Included",
+          "Yes — Needs Additional Focusing Lights",
+          "No — External Stage Lights Required",
         ],
+        costKey: "costStageLightsInr",
+        costLabel: "Stage Lights Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
       },
     ],
   },
   {
     id: "washrooms_rooms",
-    title: "4. Toilets, Water Supply, Green Rooms & Ancillary Rooms",
-    description: "Washroom counts, cleanliness, portable toilets, water, green rooms, office, and storage.",
+    title: "4. Toilets, Water, Green Rooms, Office & Storage Rooms (with ₹ Figures)",
+    description: "Washroom counts, portable toilets, water, and ancillary room charges in ₹ figures.",
     questions: [
       {
         key: "mensToiletsCount",
-        label: "Number of men's urinals and toilets available",
+        label: "Number of Men's Urinals & Toilets Available",
         inputType: "number",
         unit: "units",
         placeholder: "e.g. 24",
@@ -402,7 +378,7 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "womensToiletsCount",
-        label: "Number of women's toilets available",
+        label: "Number of Women's Toilets Available",
         inputType: "number",
         unit: "units",
         placeholder: "e.g. 20",
@@ -411,99 +387,99 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "toiletCondition",
-        label: "Overall condition, cleanliness and accessibility of toilet facilities",
+        label: "Overall Condition, Cleanliness & Accessibility of Toilets",
         inputType: "dropdown",
         options: ["Excellent", "Good", "Fair", "Poor"],
         allowComment: true,
       },
       {
         key: "portableToiletsSpace",
-        label: "Where could additional portable / bio toilets be installed, if required?",
+        label: "Additional Portable / Bio Toilets Placement & Cost",
         inputType: "dropdown",
         options: [
           "Not Required (Existing Toilets Sufficient)",
-          "Good Outdoor Space Adjacent to Hall",
-          "Limited Space Available (Specify in comments)",
+          "Required — Good Outdoor Space Adjacent to Hall",
+          "Required — Limited Space Available",
         ],
+        costKey: "costPortableToiletsInr",
+        costLabel: "Portable / Bio Toilets Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costPortableToiletsInr",
-        label: "Additional cost for portable / bio toilets, if required (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "waterSupplyAvailable",
-        label: "Is a reliable water supply available at the venue?",
+        label: "Water Supply Reliability & Tanker Cost",
         inputType: "dropdown",
         options: [
-          "Yes — Continuous Reliable Supply",
+          "Yes — Continuous Reliable Supply (Included)",
           "Partial — Water Tanker Backup Needed",
-          "No — Tanker Arrangement Required",
+          "No — Full Tanker Arrangement Required",
         ],
+        costKey: "costWaterSupplyInr",
+        costLabel: "Additional Water Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costWaterSupplyInr",
-        label: "Additional cost for water supply, if required (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "greenRoomsCount",
-        label: "How many green rooms are available?",
+        label: "Green Rooms Available (Count & Any Extra Charge)",
         inputType: "number",
         unit: "rooms",
         placeholder: "e.g. 2",
+        costKey: "costGreenRoomsInr",
+        costLabel: "Green Rooms Extra Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
         metricKey: "greenRooms",
       },
       {
         key: "additionalRoomsAvailable",
-        label: "Are additional rooms available? (Note purpose, count & rental rate in comments)",
+        label: "Additional Rooms (VIP / Dining / Prayer / Crew — note count in comments)",
         inputType: "dropdown",
         options: [
           "Yes — Included in Hall Rental",
-          "Yes — Available at Extra Charge",
+          "Yes — Available at Extra Rental",
           "No Additional Rooms",
         ],
+        costKey: "costAdditionalRoomsInr",
+        costLabel: "Additional Rooms Rental (₹)",
+        costPairBucket: "addon",
         allowComment: true,
       },
       {
         key: "officeConferenceRooms",
-        label: "Are office or conference rooms available?",
+        label: "Office or Conference Rooms",
         inputType: "dropdown",
         options: [
-          "Yes — Included",
-          "Yes — Chargeable (Note charges in comments)",
+          "Yes — Included in Rental",
+          "Yes — Available at Extra Charge",
           "Not Available",
         ],
+        costKey: "costOfficeRoomsInr",
+        costLabel: "Office / Conf. Room Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
       },
       {
         key: "storageRooms",
-        label: "Are storage rooms available?",
+        label: "Storage Rooms",
         inputType: "dropdown",
         options: [
-          "Yes — Included",
-          "Yes — Chargeable (Note charges in comments)",
+          "Yes — Included in Rental",
+          "Yes — Available at Extra Charge",
           "Not Available",
         ],
+        costKey: "costStorageRoomsInr",
+        costLabel: "Storage Room Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
       },
     ],
   },
   {
     id: "parking_safety_cleaning",
-    title: "5. Drop-Off, Parking, Surroundings, Safety & Housekeeping",
-    description: "Vehicle access, parking capacity, safety controls, and cleaning costs.",
+    title: "5. Drop-Off, Parking, Surroundings, Safety & Housekeeping (with ₹ Figures)",
+    description: "Vehicle access, parking capacity & charges, safety equipment cost, and housekeeping cost.",
     questions: [
       {
         key: "vehicleDropOff",
@@ -529,7 +505,7 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "parkingCapacityCars",
-        label: "Car parking capacity (note 2-wheelers & buses in comments)",
+        label: "Car Parking Capacity (note 2-wheelers & buses in comments)",
         inputType: "number",
         unit: "cars",
         placeholder: "e.g. 800",
@@ -538,23 +514,18 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "additionalParkingLocation",
-        label: "If additional parking is required, is overflow parking available nearby?",
+        label: "Overflow / Additional Parking & Parking Charges",
         inputType: "dropdown",
         options: [
-          "Not Required — On-Site Sufficient",
-          "Yes — Overflow Ground Available Nearby",
-          "Needs External Arrangement",
+          "Free On-Site Parking (Sufficient)",
+          "Paid On-Site Parking",
+          "Overflow Ground Nearby (Paid / Shuttle)",
+          "External Parking Arrangement Needed",
         ],
+        costKey: "costParkingInr",
+        costLabel: "Estimated Parking Charges (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costParkingInr",
-        label: "Estimated parking charges (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "immediateSurroundings",
@@ -581,7 +552,7 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "emergencyAssembly",
-        label: "Is there a designated emergency assembly point & evacuation plan?",
+        label: "Designated emergency assembly point & evacuation plan",
         inputType: "dropdown",
         options: [
           "Yes — Clearly Marked Assembly Point",
@@ -592,23 +563,17 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "fireFirstAidSafety",
-        label: "Fire, first-aid and safety equipment condition & accessibility",
+        label: "Fire, First-Aid & Safety Equipment",
         inputType: "dropdown",
         options: [
-          "Complete Hydrants, Extinguishers & First-Aid (Good)",
+          "Complete Hydrants, Extinguishers & First-Aid (Included)",
           "Basic Extinguishers Only (Supplement Needed)",
           "Inadequate — Full Safety Setup Required",
         ],
+        costKey: "costSafetyEquipmentInr",
+        costLabel: "Safety / Fire / Medical Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costSafetyEquipmentInr",
-        label: "Additional cost for safety / fire / first-aid equipment, if required (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "physicalHazards",
@@ -623,37 +588,31 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "cleaningHousekeeping",
-        label: "How will cleaning and housekeeping be managed (before, during & after)?",
+        label: "Cleaning, Housekeeping & Waste Management (pre, during & post event)",
         inputType: "dropdown",
         options: [
           "Managed by Venue Staff (Included)",
-          "Managed by Venue Staff (Extra Charge)",
-          "External Housekeeping Team Required",
+          "Managed by Venue Staff (Charged Extra)",
+          "External Housekeeping & Waste Agency Required",
         ],
+        costKey: "costCleaningWasteInr",
+        costLabel: "Cleaning & Waste Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costCleaningWasteInr",
-        label: "Estimated cost of cleaning and waste management (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
     ],
   },
   {
     id: "rental_summary",
-    title: "6. Venue Rental, Cost Summary & Final Evaluation (₹)",
-    description: "Quoted 3-day rental, inclusions/exclusions, taxes/deposits, setup days, and pros/cons.",
+    title: "6. Venue Rental, Setup Days, Taxes & Final Evaluation (₹ Figures)",
+    description: "Quoted 3-day net rental, setup/vacate day charges, taxes/fees, and pros/cons.",
     questions: [
       {
         key: "quotedRentalInr",
-        label: "Quoted net venue rental for the full 3-day event period (₹)",
+        label: "Quoted Net Venue Rental for the Full 3-Day Event Period (₹ Figures)",
         inputType: "inr",
         unit: "₹",
-        placeholder: "e.g. 1500000",
+        placeholder: "e.g. 15,00,000",
         allowComment: true,
         costBucket: "rental",
       },
@@ -677,38 +636,54 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
         allowComment: true,
       },
       {
-        key: "taxesDepositsChargesInr",
-        label: "Applicable taxes (GST), service charges, security deposits or other fees (₹)",
-        helperText: "Enter non-refundable tax/service fee amount in ₹; note refundable deposit details in comments.",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "taxes",
-      },
-      {
         key: "setupDaysBefore",
-        label: "How many days before can the organizing team access the hall for setup?",
+        label: "Pre-Event Setup Access Days (and any extra setup-day rental in ₹)",
         inputType: "dropdown",
         options: [
           "Same Day Only",
-          "1 Day Before (Included)",
-          "1 Day Before (Paid)",
-          "2 Days Before",
-          "3+ Days Before",
+          "1 Day Before (Free / Included)",
+          "1 Day Before (Paid Setup Rent)",
+          "2 Days Before (Free / Included)",
+          "2+ Days Before (Paid Setup Rent)",
         ],
+        costKey: "costSetupDaysInr",
+        costLabel: "Setup Days Extra Charge (₹)",
+        costPairBucket: "addon",
         allowComment: true,
       },
       {
         key: "vacateDaysAfter",
-        label: "How many days after must the hall be vacated and handed back?",
+        label: "Post-Event Dismantling / Vacate Days (and any extra charge in ₹)",
         inputType: "dropdown",
         options: [
-          "Same Night After Event",
-          "Next Morning / 1 Day After",
-          "2 Days After",
+          "Same Night After Event (Included)",
+          "Next Morning / 1 Day After (Included)",
+          "1+ Day After (Paid Holdover Charge)",
         ],
+        costKey: "costVacateDaysInr",
+        costLabel: "Dismantling / Holdover Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
+      },
+      {
+        key: "taxesDepositsChargesInr",
+        label: "Taxes (GST), Service Charges & Non-Refundable Venue Fees (₹ Figures)",
+        helperText: "Enter GST + service charges in ₹ figures. Note any refundable security deposit in comments.",
+        inputType: "inr",
+        unit: "₹",
+        placeholder: "e.g. 2,70,000",
+        allowComment: true,
+        costBucket: "taxes",
+      },
+      {
+        key: "costOtherMiscInr",
+        label: "Any Other Area / Miscellaneous Requirement Cost (₹ Figures)",
+        helperText: "Use this if any additional area/item cost needs to be added (specify details in comments).",
+        inputType: "inr",
+        unit: "₹",
+        placeholder: "0",
+        allowComment: true,
+        costBucket: "addon",
       },
       {
         key: "photographsTaken",
@@ -742,12 +717,12 @@ export const INDOOR_EXHIBITION_SECTIONS: SubVenueSection[] = [
 export const OUTDOOR_SECTIONS: SubVenueSection[] = [
   {
     id: "ground_tent",
-    title: "1. Ground Area, Surface & German Tent / Structure",
-    description: "Usable ground dimensions, surface condition, levelling, and German tent coverage.",
+    title: "1. Ground Area, Surface & German Tent / Structure (with ₹ Figures)",
+    description: "Usable ground dimensions, ground levelling/flooring cost, and German tent cost in ₹ figures.",
     questions: [
       {
         key: "usableAreaSqFt",
-        label: "Total usable ground area in sq. ft. (note length × breadth in comments)",
+        label: "Total Usable Ground Area in sq. ft. (note length × breadth in comments)",
         inputType: "number",
         unit: "sq. ft.",
         placeholder: "e.g. 120000",
@@ -756,55 +731,43 @@ export const OUTDOOR_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "groundSurfaceType",
-        label: "Ground surface type, evenness and suitability",
+        label: "Ground Surface Type, Evenness & Ground Preparation / Flooring Cost",
         inputType: "dropdown",
         options: [
           "Level sand / soil — Even & Suitable",
           "Paving tiles — Even & Suitable",
           "Concrete — Even & Suitable",
           "Turf / Grass — Even",
-          "Uneven Surface — Levelling / Preparation Required",
+          "Uneven Surface — Levelling / Flooring Required",
           "Other (specify in comments)",
         ],
+        costKey: "costGroundPrepInr",
+        costLabel: "Ground Prep / Flooring Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costGroundPrepInr",
-        label: "Estimated additional cost for ground preparation or flooring (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "germanTentAreaSqFt",
-        label: "Proposed German tent / covered hanger area in sq. ft. (note L × B in comments)",
+        label: "Proposed German Tent / Covered Area (sq. ft. & Tent Cost in ₹)",
         inputType: "number",
         unit: "sq. ft.",
         placeholder: "e.g. 80000",
+        costKey: "costGermanTentInr",
+        costLabel: "German Tent / Hanger Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
         metricKey: "tentAreaSqFt",
-      },
-      {
-        key: "costGermanTentInr",
-        label: "Estimated cost for German tent / hanger structure, if applicable (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
     ],
   },
   {
     id: "outdoor_toilets_water",
-    title: "2. Toilets, Portable Bio-Toilets & Water Supply",
-    description: "Permanent toilets on ground, portable bio-toilet placement, and water supply.",
+    title: "2. Toilets, Portable Bio-Toilets & Water Supply (with ₹ Figures)",
+    description: "Permanent toilets on ground, portable bio-toilet cost, and water supply cost in ₹ figures.",
     questions: [
       {
         key: "mensToiletsCount",
-        label: "Permanent men's urinals and toilets available on site",
+        label: "Permanent Men's Urinals & Toilets Available on Site",
         inputType: "number",
         unit: "units",
         placeholder: "e.g. 10",
@@ -813,7 +776,7 @@ export const OUTDOOR_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "womensToiletsCount",
-        label: "Permanent women's toilets available on site",
+        label: "Permanent Women's Toilets Available on Site",
         inputType: "number",
         unit: "units",
         placeholder: "e.g. 10",
@@ -822,207 +785,153 @@ export const OUTDOOR_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "toiletCondition",
-        label: "Overall condition, cleanliness and accessibility of existing toilets",
+        label: "Overall Condition, Cleanliness & Accessibility of Existing Toilets",
         inputType: "dropdown",
         options: ["Excellent", "Good", "Fair", "Poor", "No Permanent Toilets On-Site"],
         allowComment: true,
       },
       {
         key: "portableToiletsPlan",
-        label: "Additional portable / bio toilets required & installation location",
+        label: "Portable / Bio Toilets Required & Cost",
         inputType: "dropdown",
         options: [
           "Yes — Full Bio-Toilet Bank Required (Note count & spot in comments)",
           "Yes — Supplemental Bio-Toilets Required",
           "Not Required",
         ],
+        costKey: "costPortableToiletsInr",
+        costLabel: "Portable / Bio Toilets Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costPortableToiletsInr",
-        label: "Estimated additional cost for portable / bio toilets (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "waterSupplyAvailable",
-        label: "Is a reliable water supply available on the ground?",
+        label: "Water Supply Arrangement & Tanker Cost",
         inputType: "dropdown",
         options: [
           "Yes — Reliable On-Site Water Connection",
           "Limited — Water Tankers Required",
           "No — Full Tanker Arrangement Needed",
         ],
+        costKey: "costWaterSupplyInr",
+        costLabel: "Water Supply / Tanker Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costWaterSupplyInr",
-        label: "Estimated cost for water supply / tankers (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
     ],
   },
   {
     id: "outdoor_technical",
-    title: "3. Tent AC, Internet, Audio, Video, Acoustics, Lighting & Power",
-    description: "Proposed technical arrangements and estimated ₹ costs for the outdoor setup.",
+    title: "3. Tent AC, Internet, Audio, Video, Acoustics, Lighting & Power (with ₹ Figures)",
+    description: "Select technical arrangement and enter estimated cost in standard ₹ figures.",
     questions: [
       {
         key: "tentAcArrangement",
-        label: "Air-conditioning arrangement proposed for the tent / covered area",
+        label: "Air-Conditioning / Cooling for Tent & Covered Area",
         inputType: "dropdown",
         options: [
           "Package / Ductable AC Units Proposed",
           "Air Coolers / Industrial Fans Proposed",
           "Open Ventilation (No AC)",
         ],
+        costKey: "costAcInr",
+        costLabel: "Air-Conditioning Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costAcInr",
-        label: "Estimated cost for air-conditioning / cooling (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "internetArrangement",
-        label: "Internet / Wi-Fi arrangement available or proposed",
+        label: "Internet / Wi-Fi Arrangement",
         inputType: "dropdown",
         options: [
           "Temporary Fiber Leased Line Proposed",
           "Venue Fiber / Wi-Fi Available",
           "Multi-SIM 5G Bonding Router Proposed",
         ],
+        costKey: "costInternetInr",
+        costLabel: "Internet Access Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costInternetInr",
-        label: "Estimated cost for internet access (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "audioArrangement",
-        label: "Audio / public-address (PA) system available or proposed",
+        label: "Audio / Public-Address (PA) System",
         inputType: "dropdown",
         options: [
           "Outdoor Line-Array PA + Delay Towers Proposed",
           "Standard PA System Proposed",
           "Venue Audio Available",
         ],
+        costKey: "costAudioInr",
+        costLabel: "Audio System Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costAudioInr",
-        label: "Estimated cost for the audio system (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "videoArrangement",
-        label: "Video / projection / LED wall system available or proposed",
+        label: "Video / Projection / LED Wall System",
         inputType: "dropdown",
         options: [
           "Daylight-Bright Outdoor LED Walls Proposed",
           "Projection Screens inside Tent",
           "Not Required",
         ],
+        costKey: "costVideoInr",
+        costLabel: "Video / LED System Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costVideoInr",
-        label: "Estimated cost for the video / projection / LED system (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "acousticTreatment",
-        label: "Acoustic treatment or sound panelling required",
+        label: "Acoustic Treatment / Sound Panelling",
         inputType: "dropdown",
         options: [
           "Tent Fabric Lining / Acoustic Draping Proposed",
           "Directional Delay Speakers Only (No Panelling)",
           "Noise Barrier Required Near Boundary",
         ],
+        costKey: "costAcousticsInr",
+        costLabel: "Acoustic / Panelling Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costAcousticsInr",
-        label: "Estimated cost for acoustic treatment or sound panelling (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "lightingArrangement",
-        label: "Lighting arrangement for ground, tent, pathways and stage",
+        label: "Lighting for Ground, Tent, Pathways & Stage",
         inputType: "dropdown",
         options: [
           "Full Tent, Stage & Perimeter Tower Lighting Proposed",
           "Venue Floodlights + Extra Tent/Stage Lighting",
         ],
+        costKey: "costLightingInr",
+        costLabel: "Lighting Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costLightingInr",
-        label: "Estimated cost for lighting (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "powerBackup",
-        label: "Reliable power & synchronized silent DG backup arrangement",
+        label: "Power & Synchronized Silent DG Backup (note kVA capacity in comments)",
         inputType: "dropdown",
         options: [
           "Synchronized Silent DG Fleet (100% Event Load)",
           "Grid Power + DG Backup Available On-Site",
           "Hybrid Grid + Hired Silent DGs",
         ],
+        costKey: "costPowerBackupInr",
+        costLabel: "Power / DG & Fuel Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costPowerBackupInr",
-        label: "Estimated cost for power / DG sets & fuel (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
     ],
   },
   {
     id: "outdoor_seating_stage",
-    title: "4. Seating Capacity, Chair Hire & Stage Construction",
-    description: "Planned seating capacity, chair hire with/without armrests, and stage fabrication.",
+    title: "4. Seating Capacity, Chair Hire & Stage Construction (with ₹ Figures)",
+    description: "Planned seating capacity, chair hire cost, and stage fabrication cost in ₹ figures.",
     questions: [
       {
         key: "seatingCapacity",
-        label: "Total seating capacity planned for this outdoor venue",
+        label: "Total Seating Capacity Planned for This Outdoor Venue",
         inputType: "number",
         unit: "pax",
         placeholder: "e.g. 10000",
@@ -1031,55 +940,43 @@ export const OUTDOOR_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "additionalChairsToHire",
-        label: "How many chairs need to be hired? (Note armrest requirement in comments)",
+        label: "Chairs to Be Hired (Count & ₹ Chair Hire Cost — note armrests in comments)",
         inputType: "number",
         unit: "chairs",
         placeholder: "e.g. 10000",
+        costKey: "costChairHireInr",
+        costLabel: "Chair Hire Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
         metricKey: "additionalChairs",
       },
       {
-        key: "costChairHireInr",
-        label: "Estimated cost for chair hire (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
-      },
-      {
         key: "stageSizeSqFt",
-        label: "Proposed stage size (length × breadth, in sq. ft.)",
+        label: "Proposed Stage Size (length × breadth, in sq. ft.)",
         inputType: "text",
         placeholder: "e.g. 60 ft × 40 ft (2,400 sq. ft.)",
         allowComment: true,
       },
       {
         key: "stageConstruction",
-        label: "Stage construction, covering or finishing required",
+        label: "Stage Construction, Covering & Finishing",
         inputType: "dropdown",
         options: [
           "Fabricated Steel/Wood Stage + Truss Roof + Carpeting",
           "Stage Inside Main German Tent (No Separate Roof)",
           "Existing Permanent Outdoor Stage + Finishing",
         ],
+        costKey: "costStageSetupInr",
+        costLabel: "Stage Construction Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costStageSetupInr",
-        label: "Estimated cost for stage construction and setup (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
     ],
   },
   {
     id: "outdoor_parking_safety",
-    title: "5. Parking, Temporary Rooms, Safety & Housekeeping",
-    description: "Drop-off, parking capacity, portable office/storage cabins, safety, and waste management.",
+    title: "5. Parking, Temporary Cabins/Rooms, Safety & Housekeeping (with ₹ Figures)",
+    description: "Drop-off, parking charges, portable office/green/storage cabins, safety, and cleaning costs.",
     questions: [
       {
         key: "vehicleDropOff",
@@ -1105,7 +1002,7 @@ export const OUTDOOR_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "parkingCapacityCars",
-        label: "Car parking capacity (note 2-wheelers & buses in comments)",
+        label: "Car Parking Capacity (note 2-wheelers & buses in comments)",
         inputType: "number",
         unit: "cars",
         placeholder: "e.g. 1500",
@@ -1114,44 +1011,45 @@ export const OUTDOOR_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "additionalParkingLocation",
-        label: "If additional parking is required, is overflow parking available nearby?",
+        label: "Overflow Parking Arrangement & Parking Charges",
         inputType: "dropdown",
         options: [
-          "Not Required — On-Site Sufficient",
-          "Yes — Nearby Ground Available",
-          "Needs Police / External Ground Coordination",
+          "Free On-Site Parking (Sufficient)",
+          "Paid On-Site Parking",
+          "Nearby Ground Available (Paid / Shuttle)",
+          "External Ground Coordination Required",
         ],
+        costKey: "costParkingInr",
+        costLabel: "Parking / Ground Charges (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costParkingInr",
-        label: "Estimated parking charges / ground preparation (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "officeConferenceRooms",
-        label: "Are office / green / conference rooms available (or portable cabins needed)?",
+        label: "Office, Green & Conference Rooms / Portable AC Cabins",
         inputType: "dropdown",
         options: [
-          "Permanent Rooms Available On-Site",
+          "Permanent Rooms Available (Included)",
+          "Permanent Rooms Available (Extra Charge)",
           "Portable AC Cabins / Pagodas Required",
-          "Not Available",
         ],
+        costKey: "costOfficeRoomsInr",
+        costLabel: "Office / Green Cabins Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
       },
       {
         key: "storageRooms",
-        label: "Are storage rooms available (or storage tent/container needed)?",
+        label: "Storage Rooms / Temporary Storage Tent or Container",
         inputType: "dropdown",
         options: [
-          "Permanent Storage Available",
+          "Permanent Storage Available (Included)",
           "Temporary Storage Pagoda / Container Needed",
-          "Not Available",
+          "Not Required",
         ],
+        costKey: "costStorageRoomsInr",
+        costLabel: "Storage Tent / Room Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
       },
       {
@@ -1177,22 +1075,16 @@ export const OUTDOOR_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "fireFirstAidSafety",
-        label: "Fire, first-aid, ambulance and safety equipment availability",
+        label: "Fire, First-Aid, Ambulance & Safety Equipment",
         inputType: "dropdown",
         options: [
           "Standby Fire Tender + Extinguishers + First-Aid Tent Planned",
           "On-Site Equipment Available (Needs Supplement)",
         ],
+        costKey: "costSafetyEquipmentInr",
+        costLabel: "Fire / Safety / Medical Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costSafetyEquipmentInr",
-        label: "Estimated cost for safety / fire / medical equipment (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
       {
         key: "physicalHazards",
@@ -1207,37 +1099,31 @@ export const OUTDOOR_SECTIONS: SubVenueSection[] = [
       },
       {
         key: "cleaningHousekeeping",
-        label: "Cleaning, housekeeping and waste management (before, during & after)",
+        label: "Cleaning, Housekeeping & Waste Management (pre, during & post event)",
         inputType: "dropdown",
         options: [
           "External Housekeeping & Waste Agency Planned",
           "Managed by Ground Owner (Included)",
           "Managed by Ground Owner (Extra Cost)",
         ],
+        costKey: "costCleaningWasteInr",
+        costLabel: "Cleaning & Waste Cost (₹)",
+        costPairBucket: "addon",
         allowComment: true,
-      },
-      {
-        key: "costCleaningWasteInr",
-        label: "Estimated cost for cleaning and waste management (₹)",
-        inputType: "inr",
-        unit: "₹",
-        placeholder: "0",
-        allowComment: true,
-        costBucket: "addon",
       },
     ],
   },
   {
     id: "outdoor_rental_summary",
-    title: "6. Ground Rental, Cost Summary & Final Evaluation (₹)",
-    description: "Quoted 3-day ground rental, inclusions/exclusions, taxes/deposits, photos, and pros/cons.",
+    title: "6. Ground Rental, Setup Days, Taxes & Final Evaluation (₹ Figures)",
+    description: "Quoted 3-day ground rental, setup/dismantling charges, taxes/fees, and pros/cons.",
     questions: [
       {
         key: "quotedRentalInr",
-        label: "Quoted net venue / ground rental for the full 3-day event period (₹)",
+        label: "Quoted Net Venue / Ground Rental for the Full 3-Day Event Period (₹ Figures)",
         inputType: "inr",
         unit: "₹",
-        placeholder: "e.g. 800000",
+        placeholder: "e.g. 8,00,000",
         allowComment: true,
         costBucket: "rental",
       },
@@ -1261,14 +1147,38 @@ export const OUTDOOR_SECTIONS: SubVenueSection[] = [
         allowComment: true,
       },
       {
+        key: "setupDaysBefore",
+        label: "Pre-Event Tent / Ground Setup Days (and any setup-day ground rent in ₹)",
+        inputType: "dropdown",
+        options: [
+          "1–2 Days Before (Included)",
+          "3–5 Days Before (Included for Tent Setup)",
+          "Extra Setup Days Charged Separately",
+        ],
+        costKey: "costSetupDaysInr",
+        costLabel: "Setup Days Extra Rent (₹)",
+        costPairBucket: "addon",
+        allowComment: true,
+      },
+      {
         key: "taxesDepositsChargesInr",
-        label: "Applicable taxes (GST), municipal fees, security charges or non-refundable fees (₹)",
-        helperText: "Enter non-refundable taxes/fees in ₹; note refundable security deposit in comments.",
+        label: "Taxes (GST), Municipal Fees & Non-Refundable Charges (₹ Figures)",
+        helperText: "Enter GST + municipal/service charges in ₹ figures. Note refundable deposit in comments.",
+        inputType: "inr",
+        unit: "₹",
+        placeholder: "e.g. 1,44,000",
+        allowComment: true,
+        costBucket: "taxes",
+      },
+      {
+        key: "costOtherMiscInr",
+        label: "Any Other Area / Miscellaneous Requirement Cost (₹ Figures)",
+        helperText: "Use this if any other outdoor area/barricading/permission cost needs to be added.",
         inputType: "inr",
         unit: "₹",
         placeholder: "0",
         allowComment: true,
-        costBucket: "taxes",
+        costBucket: "addon",
       },
       {
         key: "photographsTaken",
@@ -1303,9 +1213,11 @@ export function getSectionsForSubVenueType(type: SubVenueTypeCode): SubVenueSect
   return type === "OUTDOOR" ? OUTDOOR_SECTIONS : INDOOR_EXHIBITION_SECTIONS;
 }
 
-function toCleanNumber(val: string | number | null | undefined): number {
+export function parseDigitsNumber(val: string | number | null | undefined): number {
   if (val === null || val === undefined || val === "") return 0;
-  const num = typeof val === "number" ? val : Number(String(val).replace(/,/g, "").trim());
+  const cleaned = String(val).replace(/[^0-9.]/g, "").trim();
+  if (!cleaned) return 0;
+  const num = Number(cleaned);
   return Number.isFinite(num) && num >= 0 ? num : 0;
 }
 
@@ -1349,21 +1261,44 @@ export function computeSubVenueTotals(
   let addonCostsInr = 0;
   let answeredCount = 0;
   let totalQuestions = 0;
+  const seenCostKeys = new Set<string>();
   const costBreakdown: Array<{ key: string; label: string; amountInr: number }> = [];
+
+  function addCostBucket(
+    key: string,
+    label: string,
+    bucket: "rental" | "addon" | "taxes",
+    rawVal: string | number | null | undefined
+  ) {
+    if (seenCostKeys.has(key)) return;
+    seenCostKeys.add(key);
+    const amt = Math.round(parseDigitsNumber(rawVal) * 100) / 100;
+    if (bucket === "rental") quotedRentalInr += amt;
+    else if (bucket === "taxes") taxesAndFeesInr += amt;
+    else addonCostsInr += amt;
+    if (amt > 0) {
+      costBreakdown.push({ key, label, amountInr: amt });
+    }
+  }
 
   for (const section of sections) {
     for (const q of section.questions) {
       totalQuestions += 1;
       const entry = safeResponses[q.key];
       const rawVal = entry?.value;
+      const costEntry = q.costKey ? safeResponses[q.costKey] : undefined;
+      const hasCostVal =
+        costEntry?.value !== undefined &&
+        costEntry?.value !== null &&
+        String(costEntry.value).trim() !== "";
       const hasVal = rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== "";
       const hasComment = Boolean(entry?.comment && entry.comment.trim() !== "");
-      if (hasVal || hasComment) {
+      if (hasVal || hasComment || hasCostVal) {
         answeredCount += 1;
       }
 
       if (q.metricKey) {
-        const n = toCleanNumber(rawVal);
+        const n = parseDigitsNumber(rawVal);
         if (q.metricKey === "usableAreaSqFt") usableAreaSqFt += n;
         else if (q.metricKey === "tentAreaSqFt") tentAreaSqFt += n;
         else if (q.metricKey === "seatingCapacity") seatingCapacity += Math.round(n);
@@ -1375,17 +1310,16 @@ export function computeSubVenueTotals(
       }
 
       if (q.costBucket) {
-        const amt = Math.round(toCleanNumber(rawVal) * 100) / 100;
-        if (q.costBucket === "rental") {
-          quotedRentalInr += amt;
-        } else if (q.costBucket === "taxes") {
-          taxesAndFeesInr += amt;
-        } else if (q.costBucket === "addon") {
-          addonCostsInr += amt;
-        }
-        if (amt > 0) {
-          costBreakdown.push({ key: q.key, label: q.label, amountInr: amt });
-        }
+        addCostBucket(q.key, q.label, q.costBucket, rawVal);
+      }
+
+      if (q.costKey) {
+        addCostBucket(
+          q.costKey,
+          q.costLabel ?? `${q.label} (₹)`,
+          q.costPairBucket ?? "addon",
+          costEntry?.value
+        );
       }
     }
   }
@@ -1481,10 +1415,37 @@ export function computeCombinedSubVenuesSummary(items: SubVenueSummaryInput[]) {
 }
 
 export function formatInr(amount: number | string | null | undefined): string {
-  const num =
-    typeof amount === "string" ? Number(amount) : typeof amount === "number" ? amount : 0;
-  if (!Number.isFinite(num)) return "₹0";
+  const num = parseDigitsNumber(amount);
   return `₹${new Intl.NumberFormat("en-IN", {
     maximumFractionDigits: 0,
   }).format(Math.round(num))}`;
+}
+
+/**
+ * Formats a raw numeric value as standard Indian comma-separated figures (e.g. "15,00,000")
+ * for display inside ₹ Figures input boxes.
+ */
+export function formatIndianFigures(val: string | number | null | undefined): string {
+  if (val === null || val === undefined || val === "") return "";
+  const cleaned = String(val).replace(/[^0-9]/g, "");
+  if (!cleaned) return "";
+  const num = Number(cleaned);
+  if (!Number.isFinite(num)) return "";
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(num);
+}
+
+/**
+ * Short human-readable Indian scale helper (e.g. "15.00 Lakh" or "1.25 Crore")
+ * shown beneath ₹ figure inputs so field inspectors never mis-type zeros.
+ */
+export function formatInrScaleHint(val: string | number | null | undefined): string | null {
+  const num = parseDigitsNumber(val);
+  if (num <= 0) return null;
+  if (num >= 10000000) {
+    return `₹ ${(num / 10000000).toFixed(2)} Crore`;
+  }
+  if (num >= 100000) {
+    return `₹ ${(num / 100000).toFixed(2)} Lakh`;
+  }
+  return `₹ ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(num)}`;
 }

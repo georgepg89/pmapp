@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Building2,
   Calculator,
+  Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -29,7 +30,9 @@ import {
 import {
   computeCombinedSubVenuesSummary,
   computeSubVenueTotals,
+  formatIndianFigures,
   formatInr,
+  formatInrScaleHint,
   getSectionsForSubVenueType,
   SUB_VENUE_TYPE_LABELS,
   type SubVenueQuestion,
@@ -56,6 +59,16 @@ export interface SubVenueInspectionItem {
   responses: SubVenueResponsesMap;
   inspectedByName: string | null;
   updatedAt: string;
+}
+
+function getNowIstDateTimeLocal(): string {
+  const now = new Date();
+  const istMs = now.getTime() + 5.5 * 60 * 60 * 1000;
+  return new Date(istMs).toISOString().slice(0, 16);
+}
+
+function isIsoDateTimeLocal(val: string | undefined): boolean {
+  return Boolean(val && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(val));
 }
 
 export function SurveySubVenueInspectionTab({
@@ -87,7 +100,10 @@ export function SurveySubVenueInspectionTab({
     subVenues.length === 0 || Boolean(inspectionDetails.contactPersonName)
   );
   const [generalForm, setGeneralForm] = React.useState<VenueGeneralDetails>({
-    inspectionDateTime: inspectionDetails.inspectionDateTime ?? "",
+    inspectionDateTime:
+      inspectionDetails.inspectionDateTime || getNowIstDateTimeLocal(),
+    availableDateFrom: inspectionDetails.availableDateFrom ?? "",
+    availableDateTo: inspectionDetails.availableDateTo ?? "",
     contactPersonName: inspectionDetails.contactPersonName ?? "",
     contactPersonComments: inspectionDetails.contactPersonComments ?? "",
     teamResponsiveness: inspectionDetails.teamResponsiveness ?? "",
@@ -376,28 +392,79 @@ export function SurveySubVenueInspectionTab({
           <CardContent>
             <form onSubmit={handleSaveGeneral} className="grid gap-3 md:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">Date &amp; Time of Inspection</label>
+                <div className="flex items-center justify-between">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-medium">
+                    <Calendar className="h-3.5 w-3.5 text-primary" />
+                    Date &amp; Time of Inspection (IST)
+                  </label>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGeneralForm((p) => ({
+                          ...p,
+                          inspectionDateTime: getNowIstDateTimeLocal(),
+                        }))
+                      }
+                      className="text-[11px] font-medium text-primary hover:underline"
+                    >
+                      Set Current Date &amp; Time
+                    </button>
+                  )}
+                </div>
                 <Input
+                  type="datetime-local"
                   disabled={!canEdit}
-                  placeholder="e.g. 18 Dec 2026, 10:30 AM"
-                  value={generalForm.inspectionDateTime ?? ""}
+                  value={
+                    isIsoDateTimeLocal(generalForm.inspectionDateTime)
+                      ? generalForm.inspectionDateTime!.slice(0, 16)
+                      : ""
+                  }
                   onChange={(e) =>
                     setGeneralForm((p) => ({ ...p, inspectionDateTime: e.target.value }))
                   }
                 />
+                {generalForm.inspectionDateTime &&
+                  !isIsoDateTimeLocal(generalForm.inspectionDateTime) && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Previously recorded: {generalForm.inspectionDateTime} (pick from calendar above to standardize)
+                    </p>
+                  )}
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-medium">
-                  Available Dates for Proposed 3-Day Event
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium">
+                  <Calendar className="h-3.5 w-3.5 text-primary" />
+                  Available Dates for Proposed Event (Calendar Range &amp; Notes)
                 </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <Input
+                    type="date"
+                    disabled={!canEdit}
+                    aria-label="Available from date"
+                    value={generalForm.availableDateFrom ?? ""}
+                    onChange={(e) =>
+                      setGeneralForm((p) => ({ ...p, availableDateFrom: e.target.value }))
+                    }
+                  />
+                  <Input
+                    type="date"
+                    disabled={!canEdit}
+                    aria-label="Available to date"
+                    value={generalForm.availableDateTo ?? ""}
+                    onChange={(e) =>
+                      setGeneralForm((p) => ({ ...p, availableDateTo: e.target.value }))
+                    }
+                  />
+                </div>
                 <Input
                   disabled={!canEdit}
-                  placeholder="e.g. 14–16 Feb 2027 & 21–23 Feb 2027 available"
+                  placeholder="Optional extra date windows (e.g. Also free 21–23 Feb 2027)"
                   value={generalForm.availableDates ?? ""}
                   onChange={(e) =>
                     setGeneralForm((p) => ({ ...p, availableDates: e.target.value }))
                   }
+                  className="h-8 text-xs"
                 />
               </div>
 
@@ -874,8 +941,14 @@ export function SurveySubVenueInspectionTab({
                     key={`${activeSubVenue.id}:${q.key}`}
                     question={q}
                     entry={draftResponses[q.key]}
+                    costEntry={q.costKey ? draftResponses[q.costKey] : undefined}
                     canEdit={canEdit}
                     onChange={(patch) => updateQuestionAnswer(q.key, patch)}
+                    onCostChange={
+                      q.costKey
+                        ? (val) => updateQuestionAnswer(q.costKey!, { value: val })
+                        : undefined
+                    }
                   />
                 ))}
               </CardContent>
@@ -990,28 +1063,84 @@ export function SurveySubVenueInspectionTab({
   );
 }
 
+function InrFiguresInput({
+  value,
+  disabled,
+  placeholder = "0",
+  label,
+  onChange,
+}: {
+  value: string | number | null | undefined;
+  disabled: boolean;
+  placeholder?: string;
+  label?: string;
+  onChange: (digitsOnly: string) => void;
+}) {
+  const formatted = formatIndianFigures(value);
+  const scaleHint = formatInrScaleHint(value);
+
+  return (
+    <div className="space-y-0.5">
+      {label && (
+        <div className="text-[11px] font-medium text-slate-700">{label}</div>
+      )}
+      <div className="relative flex items-center">
+        <span className="pointer-events-none absolute left-2.5 text-sm font-bold text-emerald-700">
+          ₹
+        </span>
+        <Input
+          type="text"
+          inputMode="numeric"
+          disabled={disabled}
+          placeholder={placeholder}
+          value={formatted}
+          onChange={(e) => {
+            const digitsOnly = e.target.value.replace(/[^0-9]/g, "");
+            onChange(digitsOnly);
+          }}
+          className="pl-7 font-mono font-medium"
+        />
+      </div>
+      {scaleHint && (
+        <div className="text-[11px] font-medium text-emerald-700">
+          In figures: {scaleHint}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function SubVenueQuestionField({
   question,
   entry,
+  costEntry,
   canEdit,
   onChange,
+  onCostChange,
 }: {
   question: SubVenueQuestion;
   entry: { value?: string | number | null; comment?: string | null } | undefined;
+  costEntry?: { value?: string | number | null; comment?: string | null } | undefined;
   canEdit: boolean;
   onChange: (patch: { value?: string | number | null; comment?: string | null }) => void;
+  onCostChange?: (digitsOnly: string) => void;
 }) {
   const rawVal = entry?.value ?? "";
+  const costVal = costEntry?.value ?? "";
   const commentVal = entry?.comment ?? "";
   const [showComment, setShowComment] = React.useState(Boolean(commentVal));
 
   const isFilled =
-    (rawVal !== "" && rawVal !== null && rawVal !== undefined) || Boolean(commentVal.trim());
+    (rawVal !== "" && rawVal !== null && rawVal !== undefined) ||
+    (costVal !== "" && costVal !== null && costVal !== undefined && String(costVal) !== "0") ||
+    Boolean(commentVal.trim());
+
+  const hasPairedCost = Boolean(question.costKey && onCostChange);
 
   return (
     <div className="space-y-2 py-3.5 first:pt-0 last:pb-0">
-      <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
-        <div className="space-y-0.5 md:max-w-[56%]">
+      <div className="grid gap-2.5 md:grid-cols-12 md:items-start">
+        <div className={hasPairedCost ? "space-y-0.5 md:col-span-5" : "space-y-0.5 md:col-span-7"}>
           <label className="flex items-start gap-1.5 text-sm font-medium text-foreground">
             {isFilled && (
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
@@ -1023,83 +1152,100 @@ function SubVenueQuestionField({
           )}
         </div>
 
-        <div className="flex flex-1 flex-col gap-1.5 md:max-w-[42%]">
-          {question.inputType === "dropdown" && (
-            <select
-              disabled={!canEdit}
-              value={String(rawVal)}
-              onChange={(e) => onChange({ value: e.target.value })}
-              className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
-            >
-              <option value="">-- Select option --</option>
-              {(question.options ?? []).map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          )}
+        <div
+          className={
+            hasPairedCost
+              ? "grid gap-2 sm:grid-cols-2 md:col-span-7"
+              : "flex flex-col gap-1.5 md:col-span-5"
+          }
+        >
+          <div className="space-y-1">
+            {hasPairedCost && (
+              <div className="text-[11px] font-medium text-muted-foreground">
+                Response / Quantity
+              </div>
+            )}
 
-          {question.inputType === "inr" && (
-            <div className="relative flex items-center">
-              <span className="pointer-events-none absolute left-3 text-sm font-semibold text-muted-foreground">
-                ₹
-              </span>
-              <Input
-                type="number"
-                min={0}
-                step="any"
+            {question.inputType === "dropdown" && (
+              <select
                 disabled={!canEdit}
-                placeholder={question.placeholder ?? "0"}
                 value={String(rawVal)}
                 onChange={(e) => onChange({ value: e.target.value })}
-                className="pl-7 font-mono"
-              />
-            </div>
-          )}
+                className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
+              >
+                <option value="">-- Select option --</option>
+                {(question.options ?? []).map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            )}
 
-          {question.inputType === "number" && (
-            <div className="flex items-center gap-2">
-              <Input
-                type="number"
-                min={0}
-                step="any"
+            {question.inputType === "inr" && (
+              <InrFiguresInput
                 disabled={!canEdit}
                 placeholder={question.placeholder ?? "0"}
+                value={rawVal}
+                onChange={(digits) => onChange({ value: digits })}
+              />
+            )}
+
+            {question.inputType === "number" && (
+              <div className="flex items-center gap-2">
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  disabled={!canEdit}
+                  placeholder={question.placeholder ?? "0"}
+                  value={formatIndianFigures(rawVal)}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/[^0-9]/g, "");
+                    onChange({ value: digits });
+                  }}
+                  className="font-mono"
+                />
+                {question.unit && (
+                  <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                    {question.unit}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {question.inputType === "text" && (
+              <Input
+                disabled={!canEdit}
+                placeholder={question.placeholder ?? "Enter response..."}
                 value={String(rawVal)}
                 onChange={(e) => onChange({ value: e.target.value })}
-                className="font-mono"
               />
-              {question.unit && (
-                <span className="shrink-0 text-xs font-medium text-muted-foreground">
-                  {question.unit}
-                </span>
-              )}
-            </div>
-          )}
+            )}
 
-          {question.inputType === "text" && (
-            <Input
-              disabled={!canEdit}
-              placeholder={question.placeholder ?? "Enter response..."}
-              value={String(rawVal)}
-              onChange={(e) => onChange({ value: e.target.value })}
-            />
-          )}
+            {question.inputType === "textarea" && (
+              <textarea
+                rows={2}
+                disabled={!canEdit}
+                placeholder={question.placeholder ?? "Enter details..."}
+                value={String(rawVal)}
+                onChange={(e) => onChange({ value: e.target.value })}
+                className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm"
+              />
+            )}
+          </div>
 
-          {question.inputType === "textarea" && (
-            <textarea
-              rows={2}
+          {hasPairedCost && onCostChange && (
+            <InrFiguresInput
+              label={question.costLabel ?? "Estimated Cost in Figures (₹)"}
               disabled={!canEdit}
-              placeholder={question.placeholder ?? "Enter details..."}
-              value={String(rawVal)}
-              onChange={(e) => onChange({ value: e.target.value })}
-              className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm"
+              placeholder="0 (if included)"
+              value={costVal}
+              onChange={onCostChange}
             />
           )}
 
           {question.allowComment !== false && (
-            <div>
+            <div className={hasPairedCost ? "sm:col-span-2" : ""}>
               {!showComment ? (
                 <button
                   type="button"

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   computeCombinedSubVenuesSummary,
   computeSubVenueTotals,
+  formatIndianFigures,
   formatInr,
+  formatInrScaleHint,
 } from "@/modules/surveys/sub-venue-spec";
 
 describe("Sub-Venue Field Checklist & INR Combination Calculator", () => {
@@ -99,5 +101,26 @@ describe("Sub-Venue Field Checklist & INR Combination Calculator", () => {
     expect(onlyOutdoor.totalTentAreaSqFt).toBe(60000);
     expect(onlyOutdoor.grandTotalInr).toBe(2500000);
     expect(formatInr(onlyOutdoor.grandTotalInr)).toBe("₹25,00,000");
+  });
+
+  it("formats Indian Rupee figures consistently and includes paired area costs (rooms, setup days, stage, acoustics)", () => {
+    expect(formatIndianFigures("1500000")).toBe("15,00,000");
+    expect(formatInrScaleHint("1500000")).toBe("₹ 15.00 Lakh");
+    expect(formatInrScaleHint("25000000")).toBe("₹ 2.50 Crore");
+
+    const totals = computeSubVenueTotals("INDOOR_HALL", {
+      quotedRentalInr: { value: "10,00,000" },
+      costAdditionalRoomsInr: { value: "50,000" },
+      costOfficeRoomsInr: { value: "25,000" },
+      costStorageRoomsInr: { value: "15,000" },
+      costSetupDaysInr: { value: "1,00,000" },
+      costAcousticsInr: { value: "75,000" },
+      costStageSetupInr: { value: "1,35,000" },
+      costOtherMiscInr: { value: "20,000" },
+    });
+
+    expect(totals.quotedRentalInr).toBe(1000000);
+    expect(totals.additionalCostInr).toBe(420000);
+    expect(totals.totalEstimatedCostInr).toBe(1420000);
   });
 });

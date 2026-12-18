@@ -113,6 +113,8 @@ export const grantConfidentialAccessSchema = z
 export const saveVenueInspectionDetailsSchema = z.object({
   surveyId: z.string().uuid(),
   inspectionDateTime: z.string().trim().max(120).optional().or(z.literal("")),
+  availableDateFrom: z.string().trim().max(40).optional().or(z.literal("")),
+  availableDateTo: z.string().trim().max(40).optional().or(z.literal("")),
   contactPersonName: z.string().trim().max(250).optional().or(z.literal("")),
   contactPersonComments: z.string().trim().max(2000).optional().or(z.literal("")),
   teamResponsiveness: z.string().trim().max(150).optional().or(z.literal("")),
