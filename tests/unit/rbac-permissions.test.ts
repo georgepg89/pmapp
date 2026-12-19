@@ -66,4 +66,18 @@ describe("RBAC permission resolution & query scoping", () => {
     expect(buildSurveyScopeWhere(superAdmin)).toEqual({ deletedAt: null });
     expect(buildTaskScopeWhere(superAdmin)).toEqual({ archivedAt: null });
   });
+
+  it("allows all team members to view non-confidential team tasks while restricting confidential tasks", () => {
+    const member = makeActor({
+      roles: ["RCA"],
+      permissions: new Set(["task:view"]),
+    });
+    const where = buildTaskScopeWhere(member, ["granted-task-1"]);
+
+    expect(where.archivedAt).toBeNull();
+    const serialized = JSON.stringify(where);
+    expect(serialized).toContain('"GENERAL","INTERNAL"');
+    expect(serialized).toContain("granted-task-1");
+    expect(serialized).not.toContain('"CONFIDENTIAL"');
+  });
 });

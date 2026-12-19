@@ -64,7 +64,14 @@ export async function assertCanAccessTask(
     hasRole(actor, "ICCA") ||
     (action === "view" && hasRole(actor, "MANAGEMENT_VIEWER"));
 
-  if (!isGlobal && !isMember) {
+  const isNonConfidential =
+    task.confidentiality === "GENERAL" || task.confidentiality === "INTERNAL";
+
+  if (action === "view") {
+    if (!isGlobal && !isMember && !isNonConfidential) {
+      throw new AuthorizationError("Task not found.", "NOT_FOUND");
+    }
+  } else if (!isGlobal && !isMember) {
     throw new AuthorizationError("Task not found.", "NOT_FOUND");
   }
 
@@ -201,6 +208,14 @@ export async function getTaskDetail(actor: AuthenticatedActor, taskId: string) {
     ...task,
     comments: visibleComments,
     attachments: visibleAttachments,
+    canEdit:
+      hasPermission(actor, "task:update_progress") &&
+      (hasRole(actor, "SUPER_ADMIN") ||
+        hasRole(actor, "ADMIN") ||
+        hasRole(actor, "ICC") ||
+        hasRole(actor, "ICCA") ||
+        task.createdById === actor.userId ||
+        task.assignments.some((a) => a.user.id === actor.userId)),
   };
 }
 

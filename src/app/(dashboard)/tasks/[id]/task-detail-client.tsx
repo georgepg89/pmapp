@@ -19,6 +19,7 @@ import {
 export function TaskDetailClient({
   task,
   permissions,
+  canEdit = false,
   canDelete = false,
 }: {
   task: {
@@ -51,6 +52,7 @@ export function TaskDetailClient({
     }>;
   };
   permissions: string[];
+  canEdit?: boolean;
   canDelete?: boolean;
 }) {
   const router = useRouter();
@@ -231,7 +233,7 @@ export function TaskDetailClient({
               </form>
             ) : (
               task.status !== "COMPLETED" &&
-              permSet.has("task:update_progress") && (
+              canEdit && (
                 <form onSubmit={handleUpdate} className="space-y-3 border-t pt-3">
                   <div className="grid grid-cols-2 gap-2">
                     <select
@@ -302,7 +304,7 @@ export function TaskDetailClient({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {permSet.has("task:update_progress") && (
+            {canEdit && (
               <form onSubmit={handleComment} className="space-y-2">
                 <textarea
                   required

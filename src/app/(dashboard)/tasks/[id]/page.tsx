@@ -16,6 +16,7 @@ export default async function TaskDetailPage({
     return (
       <TaskDetailClient
         permissions={Array.from(actor.permissions)}
+        canEdit={task.canEdit}
         canDelete={canActorDeleteTask(actor, task)}
         task={{
           id: task.id,

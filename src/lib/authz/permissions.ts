@@ -255,48 +255,16 @@ export function buildTaskScopeWhere(
     return base;
   }
 
-  const confidentialityClause: Prisma.TaskWhereInput = {
+  // All team members with task:view may see all non-confidential (GENERAL / INTERNAL)
+  // team tasks under "All Team Tasks", while CONFIDENTIAL and HIGHLY_CONFIDENTIAL tasks
+  // remain strictly limited to the creator, assignees, or explicit access grants.
+  return {
+    ...base,
     OR: [
       { confidentiality: { in: ["GENERAL", "INTERNAL"] } },
       { createdById: actor.userId },
       { assignments: { some: { userId: actor.userId } } },
       ...(grantedTaskIds.length > 0 ? [{ id: { in: grantedTaskIds } }] : []),
-    ],
-  };
-
-  const isGlobalViewer =
-    hasRole(actor, "ADMIN") ||
-    hasRole(actor, "ICC") ||
-    hasRole(actor, "ICCA") ||
-    hasRole(actor, "MANAGEMENT_VIEWER");
-
-  if (isGlobalViewer) {
-    return { ...base, ...confidentialityClause };
-  }
-
-  return {
-    ...base,
-    AND: [
-      {
-        OR: [
-          { createdById: actor.userId },
-          { assignments: { some: { userId: actor.userId } } },
-          ...(grantedTaskIds.length > 0 ? [{ id: { in: grantedTaskIds } }] : []),
-          ...(isCoordinatorRole(actor)
-            ? [
-                {
-                  survey: {
-                    OR: [
-                      { ownerId: actor.userId },
-                      { assignments: { some: { userId: actor.userId } } },
-                    ],
-                  },
-                },
-              ]
-            : []),
-        ],
-      },
-      confidentialityClause,
     ],
   };
 }
