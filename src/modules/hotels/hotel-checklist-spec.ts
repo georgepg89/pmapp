@@ -206,7 +206,7 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
       },
       {
         key: "doubleRoomPricesInr",
-        label: "Double Room Tariff (2 Guests / Double Occupancy) — Online vs Offered (₹ / Night)",
+        label: "Room Tariff (2 Guests / Double Occupancy) — Online vs Offered (₹ / Night)",
         inputType: "inr_pair",
         primaryLabel: "Online Tariff (₹ / Night)",
         secondaryLabel: "Offered Tariff (₹ / Night)",

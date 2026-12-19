@@ -708,7 +708,7 @@ export function HotelsWorkspaceClient({
                   <th className="py-2.5 pr-3">Type</th>
                   <th className="py-2.5 pr-3">Distance / Time</th>
                   <th className="py-2.5 pr-3">Blockable Rooms</th>
-                  <th className="py-2.5 pr-3">Double Room Tariff (₹ / Night)</th>
+                  <th className="py-2.5 pr-3">Room Tariff (₹ / Night)</th>
                   <th className="py-2.5 pr-3">Ratings (R/T/HK)</th>
                   <th className="py-2.5 pr-3">Status</th>
                   <th className="py-2.5 text-right">Action</th>
@@ -854,7 +854,7 @@ export function HotelsWorkspaceClient({
                   <th className="px-2.5 py-2">Type</th>
                   <th className="px-2.5 py-2">Dist / Time</th>
                   <th className="px-2.5 py-2">Blockable (D/F/S)</th>
-                  <th className="px-2.5 py-2">Double Room Tariff (Online → Offered)</th>
+                  <th className="px-2.5 py-2">Room Tariff (Online → Offered)</th>
                   <th className="px-2.5 py-2">Family Room Tariff</th>
                   <th className="px-2.5 py-2">Suite Tariff</th>
                   <th className="px-2.5 py-2">Room / Toilet / HK</th>
