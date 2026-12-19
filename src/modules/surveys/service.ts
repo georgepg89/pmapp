@@ -20,6 +20,7 @@ import {
   hasRole,
   isCoordinatorRole,
 } from "@/lib/authz/permissions";
+import { mergeChecklistResponses } from "@/lib/checklist-merge";
 import { recordActivityLog } from "@/lib/audit/logger";
 import { DomainConflictError, DomainNotFoundError } from "@/lib/actions/result";
 import type { RequestMetadata } from "@/modules/users/service";
@@ -952,6 +953,7 @@ export async function saveSubVenueInspection(
     subVenueType: SubVenueType;
     isSelectedForEvent: boolean;
     responses: SubVenueResponsesMap;
+    changedKeys?: string[];
   },
   meta: RequestMetadata
 ) {
@@ -967,9 +969,20 @@ export async function saveSubVenueInspection(
 
   await assertCanAccessSurvey(actor, existing.surveyId, "view");
 
-  const totals = computeSubVenueTotals(input.subVenueType, input.responses);
-
   return prisma.$transaction(async (tx) => {
+    // Read latest responses inside the transaction and merge field-by-field so concurrent edits
+    // by different team members on different sections never overwrite each other.
+    const latest = await tx.venueSubInspection.findUnique({
+      where: { id: existing.id },
+      select: { responses: true },
+    });
+    const mergedResponses = mergeChecklistResponses(
+      latest?.responses ?? existing.responses,
+      input.responses,
+      input.changedKeys
+    );
+    const totals = computeSubVenueTotals(input.subVenueType, mergedResponses);
+
     const updated = await tx.venueSubInspection.update({
       where: { id: existing.id },
       data: {
@@ -983,7 +996,7 @@ export async function saveSubVenueInspection(
         quotedRentalInr: new Prisma.Decimal(totals.quotedRentalInr),
         additionalCostInr: new Prisma.Decimal(totals.additionalCostInr),
         totalEstimatedCostInr: new Prisma.Decimal(totals.totalEstimatedCostInr),
-        responses: input.responses as Prisma.InputJsonValue,
+        responses: mergedResponses as Prisma.InputJsonValue,
         inspectedById: actor.userId,
         inspectedAt: new Date(),
       },

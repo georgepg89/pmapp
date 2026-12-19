@@ -51,6 +51,7 @@ export const saveHotelInspectionSchema = z.object({
   address: z.string().trim().min(2, "Address / location is required").max(300),
   status: z.nativeEnum(HotelStatus),
   inspectionResponses: z.record(z.string().max(100), hotelAnswerSchema).default({}),
+  changedKeys: z.array(z.string().max(100)).max(250).optional(),
 });
 
 export const updateHotelStatusSchema = z.object({

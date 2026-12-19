@@ -13,6 +13,7 @@ import {
   hasPermission,
   hasRole,
 } from "@/lib/authz/permissions";
+import { mergeChecklistResponses } from "@/lib/checklist-merge";
 import { recordActivityLog } from "@/lib/audit/logger";
 import type { RequestMetadata } from "@/modules/users/service";
 import {
@@ -339,6 +340,7 @@ export async function saveHotelInspection(
     address: string;
     status: HotelStatus;
     inspectionResponses: HotelChecklistResponsesMap;
+    changedKeys?: string[];
   },
   meta: RequestMetadata
 ) {
@@ -371,16 +373,28 @@ export async function saveHotelInspection(
     throw new AuthorizationError("Hotel record not found.", "NOT_FOUND");
   }
 
-  const summary = computeHotelChecklistSummary(input.inspectionResponses);
   const normalizedSurveyId = input.surveyId ? input.surveyId : null;
-  const effectiveRate =
-    summary.doubleOfferedInr > 0
-      ? summary.doubleOfferedInr
-      : summary.familyOfferedInr > 0
-        ? summary.familyOfferedInr
-        : summary.suiteOfferedInr;
 
-  await prisma.$transaction(async (tx) => {
+  const summary = await prisma.$transaction(async (tx) => {
+    // Read latest hotel responses inside the transaction and merge field-by-field so concurrent edits
+    // by different team members on different sections never overwrite each other.
+    const latest = await tx.hotel.findUnique({
+      where: { id: existing.id },
+      select: { inspectionResponses: true },
+    });
+    const mergedResponses = mergeChecklistResponses(
+      latest?.inspectionResponses ?? existing.inspectionResponses,
+      input.inspectionResponses,
+      input.changedKeys
+    );
+    const mergedSummary = computeHotelChecklistSummary(mergedResponses);
+    const effectiveRate =
+      mergedSummary.doubleOfferedInr > 0
+        ? mergedSummary.doubleOfferedInr
+        : mergedSummary.familyOfferedInr > 0
+          ? mergedSummary.familyOfferedInr
+          : mergedSummary.suiteOfferedInr;
+
     await tx.hotel.update({
       where: { id: existing.id },
       data: {
@@ -391,17 +405,21 @@ export async function saveHotelInspection(
         address: input.address,
         status: input.status,
         distanceToVenueKm:
-          summary.distanceKm != null ? new Prisma.Decimal(summary.distanceKm) : null,
-        travelTimeMinutes: summary.travelTimeMinutes,
+          mergedSummary.distanceKm != null ? new Prisma.Decimal(mergedSummary.distanceKm) : null,
+        travelTimeMinutes: mergedSummary.travelTimeMinutes,
         totalRooms:
-          summary.totalRoomsAvailable > 0 ? summary.totalRoomsAvailable : existing.totalRooms,
+          mergedSummary.totalRoomsAvailable > 0
+            ? mergedSummary.totalRoomsAvailable
+            : existing.totalRooms,
         blockedRooms:
-          summary.totalBlockableRooms > 0 ? summary.totalBlockableRooms : existing.blockedRooms,
+          mergedSummary.totalBlockableRooms > 0
+            ? mergedSummary.totalBlockableRooms
+            : existing.blockedRooms,
         ratePerNight:
           effectiveRate > 0 ? new Prisma.Decimal(effectiveRate) : existing.ratePerNight,
-        contactPerson: summary.contactPersonName || existing.contactPerson,
-        mealPlan: summary.breakfastIncluded || existing.mealPlan,
-        inspectionResponses: input.inspectionResponses as Prisma.InputJsonValue,
+        contactPerson: mergedSummary.contactPersonName || existing.contactPerson,
+        mealPlan: mergedSummary.breakfastIncluded || existing.mealPlan,
+        inspectionResponses: mergedResponses as Prisma.InputJsonValue,
         inspectedById: actor.userId,
         inspectedAt: new Date(),
       },
@@ -418,12 +436,14 @@ export async function saveHotelInspection(
         metadata: {
           hotelName: input.name,
           surveyId: normalizedSurveyId,
-          totalBlockableRooms: summary.totalBlockableRooms,
-          answeredCount: summary.answeredCount,
+          totalBlockableRooms: mergedSummary.totalBlockableRooms,
+          answeredCount: mergedSummary.answeredCount,
         },
       },
       tx
     );
+
+    return mergedSummary;
   });
 
   return {

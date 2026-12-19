@@ -186,6 +186,7 @@ export function SurveySubVenueInspectionTab({
   const [draftResponses, setDraftResponses] = React.useState<SubVenueResponsesMap>(
     activeSubVenue?.responses ?? {}
   );
+  const [dirtyKeys, setDirtyKeys] = React.useState<Set<string>>(() => new Set());
   const [isDirty, setIsDirty] = React.useState(false);
   const [savingSub, setSavingSub] = React.useState(false);
 
@@ -194,6 +195,7 @@ export function SurveySubVenueInspectionTab({
       setDraftName(activeSubVenue.name);
       setDraftType(activeSubVenue.subVenueType);
       setDraftResponses(activeSubVenue.responses ?? {});
+      setDirtyKeys(new Set());
       setIsDirty(false);
     }
   }, [activeSubVenue]);
@@ -315,6 +317,7 @@ export function SurveySubVenueInspectionTab({
       subVenueType: draftType,
       isSelectedForEvent: selectedMap[activeSubVenue.id] ?? activeSubVenue.isSelectedForEvent,
       responses: draftResponses,
+      changedKeys: Array.from(dirtyKeys),
     });
     setSavingSub(false);
     if (!res.ok) {
@@ -322,6 +325,7 @@ export function SurveySubVenueInspectionTab({
       return;
     }
     const savedLabel = draftName.trim() || activeSubVenue.name;
+    setDirtyKeys(new Set());
     setIsDirty(false);
     // Automatically collapse the checklist after saving so the screen stays clean and unconfusing
     setActiveSubVenueId("");
@@ -360,6 +364,12 @@ export function SurveySubVenueInspectionTab({
         ...patch,
       },
     }));
+    setDirtyKeys((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
     setIsDirty(true);
   }
 

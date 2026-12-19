@@ -152,6 +152,7 @@ export const saveSubVenueInspectionSchema = z.object({
   subVenueType: z.nativeEnum(SubVenueType),
   isSelectedForEvent: z.boolean().default(true),
   responses: z.record(z.string().max(100), subVenueAnswerSchema).default({}),
+  changedKeys: z.array(z.string().max(100)).max(250).optional(),
 });
 
 export const toggleSubVenueSelectionSchema = z.object({

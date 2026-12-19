@@ -124,6 +124,7 @@ export function HotelsWorkspaceClient({
   const [draftCategory, setDraftCategory] = React.useState("FOUR_STAR");
   const [draftStatus, setDraftStatus] = React.useState("SITE_VISITED");
   const [draftResponses, setDraftResponses] = React.useState<HotelChecklistResponsesMap>({});
+  const [dirtyKeys, setDirtyKeys] = React.useState<Set<string>>(() => new Set());
   const [isDirty, setIsDirty] = React.useState(false);
   const [savingChecklist, setSavingChecklist] = React.useState(false);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
@@ -141,10 +142,13 @@ export function HotelsWorkspaceClient({
       const initialResponses: HotelChecklistResponsesMap = {
         ...(activeHotel.inspectionResponses ?? {}),
       };
+      const initialDirty = new Set<string>();
       if (!initialResponses.visitDateTime?.value) {
         initialResponses.visitDateTime = { value: getNowIstDateTimeLocal() };
+        initialDirty.add("visitDateTime");
       }
       setDraftResponses(initialResponses);
+      setDirtyKeys(initialDirty);
       setIsDirty(false);
     }
   }, [activeHotel]);
@@ -246,6 +250,7 @@ export function HotelsWorkspaceClient({
       address: draftAddress.trim() || activeHotel.address,
       status: draftStatus,
       inspectionResponses: draftResponses,
+      changedKeys: Array.from(dirtyKeys),
     });
 
     setSavingChecklist(false);
@@ -255,6 +260,7 @@ export function HotelsWorkspaceClient({
     }
 
     const savedName = draftName.trim() || activeHotel.name;
+    setDirtyKeys(new Set());
     setIsDirty(false);
     setActiveHotelId("");
     setFeedback({
@@ -299,6 +305,12 @@ export function HotelsWorkspaceClient({
         ...patch,
       },
     }));
+    setDirtyKeys((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
     setIsDirty(true);
   }
 
