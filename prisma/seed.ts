@@ -73,14 +73,16 @@ const PERMISSIONS: Array<{ code: string; module: string; action: string; descrip
 
 const ALL_CODES = PERMISSIONS.map((p) => p.code);
 
-const COORDINATOR_PERMISSIONS = [
+const LEAD_PERMISSIONS = [
   "users:view",
   "survey:view",
   "survey:create",
   "survey:edit",
+  "survey:delete",
   "survey:assign",
   "survey:approve",
   "survey:export",
+  "checklist_template:manage",
   "checklist_response:edit",
   "observation:view",
   "observation:create",
@@ -94,6 +96,7 @@ const COORDINATOR_PERMISSIONS = [
   "cost:create",
   "cost:edit",
   "cost:approve",
+  "cost:category_manage",
   "cost:export",
   "negotiation:view",
   "negotiation:create",
@@ -116,11 +119,13 @@ const COORDINATOR_PERMISSIONS = [
   "confidential:manage_grants",
 ];
 
-const ASSISTANT_PERMISSIONS = [
+const TEAM_MEMBER_PERMISSIONS = [
   "users:view",
   "survey:view",
   "survey:create",
   "survey:edit",
+  "survey:assign",
+  "survey:export",
   "checklist_response:edit",
   "observation:view",
   "observation:create",
@@ -131,6 +136,7 @@ const ASSISTANT_PERMISSIONS = [
   "cost:view",
   "cost:create",
   "cost:edit",
+  "cost:export",
   "negotiation:view",
   "negotiation:create",
   "negotiation:edit",
@@ -139,9 +145,12 @@ const ASSISTANT_PERMISSIONS = [
   "task:create",
   "task:assign",
   "task:update_progress",
+  "milestone:manage",
   "attachment:upload",
   "attachment:download",
   "report:view",
+  "report:generate",
+  "report:export",
 ];
 
 const ROLE_DEFINITIONS: Array<{
@@ -159,38 +168,38 @@ const ROLE_DEFINITIONS: Array<{
   {
     code: "ICC",
     name: "ICC",
-    description: "Project Kochi ICC lead role with full operational, venue, hotel, activity, cost, and team oversight.",
-    permissionCodes: COORDINATOR_PERMISSIONS,
+    description: "Project Kochi ICC lead role with full operational oversight, approvals, and team deletion controls.",
+    permissionCodes: LEAD_PERMISSIONS,
   },
   {
     code: "ICCA",
     name: "ICCA",
-    description: "Project Kochi ICCA assistant lead role supporting venue, hotel, activity, task, and cost operations.",
-    permissionCodes: COORDINATOR_PERMISSIONS,
+    description: "Project Kochi ICCA assistant lead role with full operational oversight, approvals, and team deletion controls.",
+    permissionCodes: LEAD_PERMISSIONS,
   },
   {
     code: "CN",
     name: "CN",
-    description: "Project Kochi CN coordinator role for venue evaluations, cost tracking, negotiations, and tasks.",
-    permissionCodes: COORDINATOR_PERMISSIONS,
+    description: "Project Kochi CN team role for venues, hotels, checklists, costs, negotiations, tasks, and reports.",
+    permissionCodes: TEAM_MEMBER_PERMISSIONS,
   },
   {
     code: "CNA",
     name: "CNA",
-    description: "Project Kochi CNA assistant role for inspections, observations, research, and assigned tasks.",
-    permissionCodes: ASSISTANT_PERMISSIONS,
+    description: "Project Kochi CNA team role for venues, hotels, checklists, costs, negotiations, tasks, and reports.",
+    permissionCodes: TEAM_MEMBER_PERMISSIONS,
   },
   {
     code: "RC",
     name: "RC",
-    description: "Project Kochi RC coordinator role for regional coordination, reviews, and reporting.",
-    permissionCodes: COORDINATOR_PERMISSIONS,
+    description: "Project Kochi RC team role for venues, hotels, checklists, costs, negotiations, tasks, and reports.",
+    permissionCodes: TEAM_MEMBER_PERMISSIONS,
   },
   {
     code: "RCA",
     name: "RCA",
-    description: "Project Kochi RCA assistant role supporting regional coordination and task execution.",
-    permissionCodes: ASSISTANT_PERMISSIONS,
+    description: "Project Kochi RCA team role for venues, hotels, checklists, costs, negotiations, tasks, and reports.",
+    permissionCodes: TEAM_MEMBER_PERMISSIONS,
   },
 ];
 
