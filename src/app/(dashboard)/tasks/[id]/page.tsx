@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
-import { getTaskDetail } from "@/modules/tasks/service";
+import { canActorDeleteTask, getTaskDetail } from "@/modules/tasks/service";
 import { TaskDetailClient } from "./task-detail-client";
 
 export default async function TaskDetailPage({
@@ -16,6 +16,7 @@ export default async function TaskDetailPage({
     return (
       <TaskDetailClient
         permissions={Array.from(actor.permissions)}
+        canDelete={canActorDeleteTask(actor, task)}
         task={{
           id: task.id,
           referenceNo: task.referenceNo,

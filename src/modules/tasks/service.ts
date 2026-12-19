@@ -12,6 +12,7 @@ import {
   buildTaskScopeWhere,
   canAccessConfidentialRecord,
   getGrantedConfidentialEntityIds,
+  hasPermission,
   hasRole,
   isCoordinatorRole,
 } from "@/lib/authz/permissions";
@@ -615,6 +616,79 @@ export async function reopenCompletedTask(
       tx
     );
   });
+}
+
+/**
+ * Checks whether the actor is permitted to delete an unwanted task.
+ * ADMIN, SUPER_ADMIN, ICC, ICCA, users with task:archive, or the task creator (with task:create) may delete.
+ */
+export function canActorDeleteTask(
+  actor: AuthenticatedActor,
+  task: { createdById: string }
+): boolean {
+  if (
+    hasPermission(actor, "task:archive") ||
+    hasRole(actor, "SUPER_ADMIN") ||
+    hasRole(actor, "ADMIN") ||
+    hasRole(actor, "ICC") ||
+    hasRole(actor, "ICCA")
+  ) {
+    return true;
+  }
+
+  return task.createdById === actor.userId && hasPermission(actor, "task:create");
+}
+
+/**
+ * Permanently deletes an unwanted task while recording an immutable TASK_DELETED audit log entry.
+ */
+export async function deleteTask(
+  actor: AuthenticatedActor,
+  taskId: string,
+  meta: RequestMetadata
+): Promise<{ id: string; referenceNo: string; surveyId: string | null }> {
+  const existing = await assertCanAccessTask(actor, taskId, "view");
+
+  if (!canActorDeleteTask(actor, existing)) {
+    throw new AuthorizationError(
+      "You do not have permission to delete this task.",
+      "FORBIDDEN"
+    );
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.notification.deleteMany({
+      where: { entityType: "TASK", entityId: existing.id },
+    });
+
+    await tx.task.delete({
+      where: { id: existing.id },
+    });
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "TASK_DELETED",
+        entityType: "Task",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: {
+          referenceNo: existing.referenceNo,
+          title: existing.title,
+          status: existing.status,
+          surveyId: existing.surveyId ?? null,
+        },
+      },
+      tx
+    );
+  });
+
+  return {
+    id: existing.id,
+    referenceNo: existing.referenceNo,
+    surveyId: existing.surveyId ?? null,
+  };
 }
 
 /**

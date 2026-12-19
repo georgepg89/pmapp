@@ -3,12 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Clock, Plus, UserCheck, Users } from "lucide-react";
+import { CheckCircle2, Clock, Plus, Trash2, UserCheck, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { createTaskAction } from "@/modules/tasks/actions";
+import { createTaskAction, deleteTaskAction } from "@/modules/tasks/actions";
 
 export type TaskViewTab = "mine" | "created" | "all";
 
@@ -27,6 +27,7 @@ interface TaskRow {
   assignees: string[];
   latestProgress: number | null;
   latestUpdateSummary: string | null;
+  canDelete: boolean;
 }
 
 export function TasksListClient({
@@ -70,7 +71,12 @@ export function TasksListClient({
   const [confidentiality, setConfidentiality] = React.useState("INTERNAL");
   const [assigneeIds, setAssigneeIds] = React.useState<string[]>([]);
   const [feedback, setFeedback] = React.useState<string | null>(null);
+  const [listFeedback, setListFeedback] = React.useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [deletingId, setDeletingId] = React.useState<string | null>(null);
 
   const nowIso = new Date().toISOString().slice(0, 10);
 
@@ -168,6 +174,29 @@ export function TasksListClient({
     setDescription("");
     setAssigneeIds([]);
     router.push(`/tasks/${res.data.id}`);
+    router.refresh();
+  }
+
+  async function handleDeleteTask(task: TaskRow) {
+    const confirmed = window.confirm(
+      `Delete task ${task.referenceNo} — "${task.title}"?\n\nThis will permanently remove the task, its updates, and its comments. This action cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeletingId(task.id);
+    setListFeedback(null);
+    const res = await deleteTaskAction(task.id);
+    setDeletingId(null);
+
+    if (!res.ok) {
+      setListFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+
+    setListFeedback({
+      type: "ok",
+      text: `Deleted task ${res.data.referenceNo}.`,
+    });
     router.refresh();
   }
 
@@ -442,6 +471,19 @@ export function TasksListClient({
       )}
 
       <Card>
+        {listFeedback && (
+          <div className="px-6 pt-4">
+            <div
+              className={`rounded-md border px-3 py-2 text-xs font-medium ${
+                listFeedback.type === "ok"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-red-200 bg-red-50 text-red-700"
+              }`}
+            >
+              {listFeedback.text}
+            </div>
+          </div>
+        )}
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle>
@@ -599,12 +641,26 @@ export function TasksListClient({
                         </div>
                       </td>
                       <td className="py-2.5 text-right">
-                        <Link
-                          href={`/tasks/${t.id}`}
-                          className="inline-flex items-center rounded-md bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground"
-                        >
-                          {viewTab === "mine" ? "Follow Up →" : "Open →"}
-                        </Link>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <Link
+                            href={`/tasks/${t.id}`}
+                            className="inline-flex items-center rounded-md bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground"
+                          >
+                            {viewTab === "mine" ? "Follow Up →" : "Open →"}
+                          </Link>
+                          {t.canDelete && (
+                            <button
+                              type="button"
+                              disabled={deletingId === t.id}
+                              onClick={() => handleDeleteTask(t)}
+                              title="Delete task"
+                              className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-600 hover:text-white disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              {deletingId === t.id ? "Deleting..." : "Delete"}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );

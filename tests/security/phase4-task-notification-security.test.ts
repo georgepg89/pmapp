@@ -13,6 +13,7 @@ const mockPrisma = vi.hoisted(() => ({
     create: vi.fn(),
     findUnique: vi.fn(),
     update: vi.fn(),
+    delete: vi.fn(),
   },
   taskAssignment: {
     createMany: vi.fn(),
@@ -27,6 +28,7 @@ const mockPrisma = vi.hoisted(() => ({
     findUnique: vi.fn(),
     create: vi.fn(),
     createMany: vi.fn(),
+    deleteMany: vi.fn(),
   },
   notificationDeliveryLog: {
     findUnique: vi.fn(),
@@ -50,6 +52,7 @@ vi.mock("@/lib/db/prisma", () => ({
 import {
   addTaskComment,
   createTask,
+  deleteTask,
   postTaskUpdate,
   reopenCompletedTask,
 } from "@/modules/tasks/service";
@@ -78,6 +81,8 @@ describe("Phase 4 Task Lifecycle & Confidential Notification Security", () => {
     mockPrisma.activityLog.create.mockResolvedValue({});
     mockPrisma.user.findMany.mockResolvedValue([]);
     mockPrisma.notification.createMany.mockResolvedValue({ count: 0 });
+    mockPrisma.notification.deleteMany.mockResolvedValue({ count: 0 });
+    mockPrisma.task.delete.mockResolvedValue({});
     mockPrisma.taskAssignment.createMany.mockResolvedValue({ count: 0 });
     mockPrisma.pushSubscription.findMany.mockResolvedValue([]);
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: typeof mockPrisma) => unknown) =>
@@ -309,5 +314,65 @@ describe("Phase 4 Task Lifecycle & Confidential Notification Security", () => {
     expect(push.body).not.toContain("Bolgatty");
     expect(push.title).toContain("Confidential Alert");
     expect(push.url).toBe("/tasks/task-sec-1");
+  });
+
+  it("allows ICC/ADMIN or task creator to delete an unwanted task with audit trail", async () => {
+    const iccActor = makeActor({
+      userId: "user-icc",
+      roles: ["ICC"],
+      permissions: new Set(["task:view", "task:create"]),
+    });
+
+    mockPrisma.task.findUnique.mockResolvedValue({
+      id: "task-unwanted",
+      referenceNo: "TSK-2026-0042",
+      title: "Duplicate test task",
+      status: "OPEN",
+      surveyId: "survey-1",
+      createdById: "user-other",
+      confidentiality: "INTERNAL",
+      assignments: [],
+      survey: null,
+    });
+
+    const deleted = await deleteTask(iccActor, "task-unwanted", {});
+
+    expect(deleted).toEqual({
+      id: "task-unwanted",
+      referenceNo: "TSK-2026-0042",
+      surveyId: "survey-1",
+    });
+    expect(mockPrisma.notification.deleteMany).toHaveBeenCalledWith({
+      where: { entityType: "TASK", entityId: "task-unwanted" },
+    });
+    expect(mockPrisma.task.delete).toHaveBeenCalledWith({
+      where: { id: "task-unwanted" },
+    });
+    expect(mockPrisma.activityLog.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks non-creator team member without delete rights from deleting a task", async () => {
+    const member = makeActor({
+      userId: "user-cn-2",
+      roles: ["CN"],
+      permissions: new Set(["task:view", "task:update_progress"]),
+    });
+
+    mockPrisma.task.findUnique.mockResolvedValue({
+      id: "task-protected",
+      referenceNo: "TSK-2026-0043",
+      title: "Important Venue Task",
+      status: "ASSIGNED",
+      surveyId: null,
+      createdById: "user-icc",
+      confidentiality: "INTERNAL",
+      assignments: [{ userId: "user-cn-2" }],
+      survey: null,
+    });
+
+    await expect(deleteTask(member, "task-protected", {})).rejects.toThrowError(
+      AuthorizationError
+    );
+    expect(mockPrisma.task.delete).not.toHaveBeenCalled();
   });
 });

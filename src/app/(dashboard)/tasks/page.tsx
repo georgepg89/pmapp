@@ -3,7 +3,7 @@ import { requireSession } from "@/lib/auth/session";
 import { hasPermission, hasRole } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
 import { listSurveys } from "@/modules/surveys/service";
-import { listAuthorizedTasks } from "@/modules/tasks/service";
+import { canActorDeleteTask, listAuthorizedTasks } from "@/modules/tasks/service";
 import { TasksListClient, type TaskViewTab } from "./tasks-list-client";
 
 export default async function TasksPage({
@@ -68,6 +68,7 @@ export default async function TasksPage({
         latestProgress:
           t.status === "COMPLETED" ? 100 : (t.updates[0]?.progressPercent ?? null),
         latestUpdateSummary: t.updates[0]?.summary ?? null,
+        canDelete: canActorDeleteTask(actor, t),
       }))}
     />
   );

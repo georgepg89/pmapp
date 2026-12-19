@@ -19,6 +19,7 @@ import {
   addTaskComment,
   archiveTask,
   createTask,
+  deleteTask,
   postTaskUpdate,
   reopenCompletedTask,
 } from "@/modules/tasks/service";
@@ -110,7 +111,31 @@ export async function archiveTaskAction(
     const id = z.string().uuid().parse(taskId);
     await archiveTask(actor, id, await getMeta());
     revalidatePath("/tasks");
+    revalidatePath("/my-tasks");
+    revalidatePath("/timeline");
+    revalidatePath("/");
     return actionSuccess({ archived: true });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function deleteTaskAction(
+  taskId: string
+): Promise<ActionResult<{ deleted: true; referenceNo: string }>> {
+  try {
+    const actor = await requireSession();
+    const id = z.string().uuid().parse(taskId);
+    const deleted = await deleteTask(actor, id, await getMeta());
+    revalidatePath("/tasks");
+    revalidatePath("/my-tasks");
+    revalidatePath("/timeline");
+    revalidatePath("/notifications");
+    revalidatePath("/");
+    if (deleted.surveyId) {
+      revalidatePath(`/surveys/${deleted.surveyId}`);
+    }
+    return actionSuccess({ deleted: true, referenceNo: deleted.referenceNo });
   } catch (err) {
     return mapErrorToActionResult(err);
   }

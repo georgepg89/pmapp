@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, RotateCcw } from "lucide-react";
+import { ArrowLeft, RotateCcw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { formatDateTimeIST } from "@/lib/utils";
 import {
   addTaskCommentAction,
+  deleteTaskAction,
   postTaskUpdateAction,
   reopenTaskAction,
 } from "@/modules/tasks/actions";
@@ -18,6 +19,7 @@ import {
 export function TaskDetailClient({
   task,
   permissions,
+  canDelete = false,
 }: {
   task: {
     id: string;
@@ -49,6 +51,7 @@ export function TaskDetailClient({
     }>;
   };
   permissions: string[];
+  canDelete?: boolean;
 }) {
   const router = useRouter();
   const permSet = React.useMemo(() => new Set(permissions), [permissions]);
@@ -59,6 +62,7 @@ export function TaskDetailClient({
   const [commentBody, setCommentBody] = React.useState("");
   const [isClarification, setIsClarification] = React.useState(false);
   const [reopenReason, setReopenReason] = React.useState("");
+  const [deleting, setDeleting] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -118,6 +122,26 @@ export function TaskDetailClient({
     router.refresh();
   }
 
+  async function handleDelete() {
+    const confirmed = window.confirm(
+      `Delete task ${task.referenceNo} — "${task.title}"?\n\nThis will permanently remove the task, its updates, and its comments. This action cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeleting(true);
+    setFeedback(null);
+    const res = await deleteTaskAction(task.id);
+    setDeleting(false);
+
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+
+    router.push("/tasks");
+    router.refresh();
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -141,12 +165,24 @@ export function TaskDetailClient({
             </p>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant={task.status === "COMPLETED" ? "success" : "outline"}>
             {task.status}
           </Badge>
           <Badge variant="secondary">{task.priority}</Badge>
           <Badge variant="outline">{task.confidentiality}</Badge>
+          {canDelete && (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={deleting}
+              onClick={handleDelete}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {deleting ? "Deleting..." : "Delete Task"}
+            </Button>
+          )}
         </div>
       </div>
 
