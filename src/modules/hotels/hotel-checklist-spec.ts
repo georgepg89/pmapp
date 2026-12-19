@@ -206,10 +206,10 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
       },
       {
         key: "doubleRoomPricesInr",
-        label: "Double room price — Net Online Price vs Offered Price (₹ per night)",
+        label: "Double Room Tariff (2 Guests / Double Occupancy) — Online vs Offered (₹ / Night)",
         inputType: "inr_pair",
-        primaryLabel: "Net Online Price (₹)",
-        secondaryLabel: "Offered Price (₹)",
+        primaryLabel: "Online Tariff (₹ / Night)",
+        secondaryLabel: "Offered Tariff (₹ / Night)",
         allowComment: true,
       },
       {
@@ -230,10 +230,10 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
       },
       {
         key: "familyRoomPricesInr",
-        label: "Family room price — Net Online Price vs Offered Price (₹ per night)",
+        label: "Family Room Tariff — Online vs Offered (₹ / Night)",
         inputType: "inr_pair",
-        primaryLabel: "Net Online Price (₹)",
-        secondaryLabel: "Offered Price (₹)",
+        primaryLabel: "Online Tariff (₹ / Night)",
+        secondaryLabel: "Offered Tariff (₹ / Night)",
         allowComment: true,
       },
       {
@@ -254,10 +254,10 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
       },
       {
         key: "suitePricesInr",
-        label: "Suite price — Net Online Price vs Offered Price (₹ per night)",
+        label: "Suite Tariff — Online vs Offered (₹ / Night)",
         inputType: "inr_pair",
-        primaryLabel: "Net Online Price (₹)",
-        secondaryLabel: "Offered Price (₹)",
+        primaryLabel: "Online Tariff (₹ / Night)",
+        secondaryLabel: "Offered Tariff (₹ / Night)",
         allowComment: true,
       },
       {

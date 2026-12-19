@@ -206,13 +206,13 @@ export async function renderVenueHotelsReportXlsx(
     "Distance (km)",
     "Travel Time (min)",
     "Total Blockable Rooms",
-    "Double Blockable",
-    "Double Online (INR)",
-    "Double Offered (INR)",
-    "Family Blockable",
-    "Family Offered (INR)",
+    "Double Rooms Blockable",
+    "Double Room Online Tariff (INR)",
+    "Double Room Offered Tariff (INR)",
+    "Family Rooms Blockable",
+    "Family Room Offered Tariff (INR)",
     "Suites Blockable",
-    "Suite Offered (INR)",
+    "Suite Offered Tariff (INR)",
     "Room Quality",
     "Toilet Quality",
     "Housekeeping",
@@ -492,7 +492,7 @@ export async function renderVenueHotelsReportPdf(
                 React.createElement(
                   Text,
                   { style: { fontSize: 8, marginBottom: 2 } },
-                  `Blockable Rooms: ${s.totalBlockableRooms} (Double: ${s.doubleBlockable}, Family: ${s.familyBlockable}, Suites: ${s.suiteBlockable}) • Double Rate: ${s.doubleOfferedInr > 0 ? pdfInr(s.doubleOfferedInr) : "—"} (Online: ${s.doubleOnlineInr > 0 ? pdfInr(s.doubleOnlineInr) : "—"}) • Family: ${s.familyOfferedInr > 0 ? pdfInr(s.familyOfferedInr) : "—"} • Suite: ${s.suiteOfferedInr > 0 ? pdfInr(s.suiteOfferedInr) : "—"}`
+                  `Blockable Rooms: ${s.totalBlockableRooms} (Double: ${s.doubleBlockable}, Family: ${s.familyBlockable}, Suites: ${s.suiteBlockable}) • Double Room Tariff: ${s.doubleOfferedInr > 0 ? pdfInr(s.doubleOfferedInr) : "—"} (Online: ${s.doubleOnlineInr > 0 ? pdfInr(s.doubleOnlineInr) : "—"}) • Family Tariff: ${s.familyOfferedInr > 0 ? pdfInr(s.familyOfferedInr) : "—"} • Suite Tariff: ${s.suiteOfferedInr > 0 ? pdfInr(s.suiteOfferedInr) : "—"}`
                 ),
                 React.createElement(
                   Text,
