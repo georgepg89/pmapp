@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Building2, Download, FileSpreadsheet, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { formatDateTimeIST } from "@/lib/utils";
 import { deleteSurveyAction } from "@/modules/surveys/actions";
 import {
   SurveyOverviewData,
@@ -109,6 +110,17 @@ export function SurveyProfileTabs({
           </div>
           <p className="text-sm text-muted-foreground">
             {survey.locationName} • {survey.address}, {survey.city}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Added by <span className="font-medium text-foreground">{survey.createdByName}</span>
+            {survey.updatedByName ? (
+              <>
+                {" "}
+                • Last updated by{" "}
+                <span className="font-medium text-foreground">{survey.updatedByName}</span> (
+                {formatDateTimeIST(survey.updatedAt)})
+              </>
+            ) : null}
           </p>
         </div>
 

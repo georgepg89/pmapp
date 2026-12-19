@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatDateTimeIST } from "@/lib/utils";
 import {
   createHotelAction,
   deleteHotelAction,
@@ -61,7 +62,9 @@ interface HotelRecord {
   ratePerNight: string;
   status: string;
   inspectionResponses: HotelChecklistResponsesMap;
+  createdByName: string;
   inspectedByName: string | null;
+  inspectedAt: string | null;
   canDelete: boolean;
 }
 
@@ -757,6 +760,17 @@ export function HotelsWorkspaceClient({
                             <span>No venue linked</span>
                           )}{" "}
                           • {h.checklist.answeredCount}/{h.checklist.totalQuestions} items
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                          Added by <span className="font-medium text-foreground">{h.createdByName}</span>
+                          {h.inspectedByName ? (
+                            <>
+                              {" "}
+                              • Checklist by{" "}
+                              <span className="font-medium text-foreground">{h.inspectedByName}</span>
+                              {h.inspectedAt ? ` (${formatDateTimeIST(h.inspectedAt)})` : ""}
+                            </>
+                          ) : null}
                         </div>
                       </td>
                       <td className="py-3 pr-3">

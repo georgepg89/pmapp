@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatDateTimeIST } from "@/lib/utils";
 import {
   createSubVenueAction,
   deleteSubVenueAction,
@@ -781,6 +782,7 @@ export function SurveySubVenueInspectionTab({
                   {combinedSummary.perSubVenue.map((sv) => {
                     const isActive = sv.id === activeSubVenueId;
                     const checked = sv.isSelectedForEvent;
+                    const rawSv = subVenues.find((x) => x.id === sv.id);
                     return (
                       <tr
                         key={sv.id}
@@ -820,6 +822,16 @@ export function SurveySubVenueInspectionTab({
                           </div>
                           <div className="text-[11px] text-muted-foreground">
                             {sv.totals.answeredCount}/{sv.totals.totalQuestions} items filled
+                            {rawSv?.inspectedByName ? (
+                              <>
+                                {" "}
+                                • Updated by{" "}
+                                <span className="font-medium text-foreground">
+                                  {rawSv.inspectedByName}
+                                </span>{" "}
+                                ({formatDateTimeIST(rawSv.updatedAt)})
+                              </>
+                            ) : null}
                           </div>
                         </td>
                         <td className="px-3 py-2.5">

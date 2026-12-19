@@ -111,6 +111,7 @@ const PRIMARY_NAV: NavItem[] = [
   { label: "My Tasks", href: "/my-tasks", icon: UserCheck, requiredPermission: "task:view" },
   { label: "All Tasks", href: "/tasks", icon: CheckSquare, requiredPermission: "task:view" },
   { label: "Timeline", href: "/timeline", icon: CalendarClock, requiredPermission: "survey:view" },
+  { label: "Team Activity", href: "/activity", icon: Activity, requiredPermission: "survey:view" },
   { label: "Reports", href: "/reports", icon: FileBarChart2, requiredPermission: "report:view" },
 ];
 

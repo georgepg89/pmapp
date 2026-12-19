@@ -55,7 +55,9 @@ export default async function HotelsPage({
         status: h.status,
         inspectionResponses:
           (h.inspectionResponses as HotelChecklistResponsesMap | null) ?? {},
+        createdByName: h.createdBy.fullName,
         inspectedByName: h.inspectedBy?.fullName ?? null,
+        inspectedAt: h.inspectedAt ? h.inspectedAt.toISOString() : null,
         canDelete: canActorDeleteHotel(actor, { createdById: h.createdById }),
       }))}
     />
