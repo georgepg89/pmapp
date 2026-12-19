@@ -119,6 +119,7 @@ const COORDINATOR_PERMISSIONS = [
 const ASSISTANT_PERMISSIONS = [
   "users:view",
   "survey:view",
+  "survey:create",
   "survey:edit",
   "checklist_response:edit",
   "observation:view",

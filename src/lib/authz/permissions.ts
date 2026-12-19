@@ -82,7 +82,9 @@ export function isCoordinatorRole(actor: AuthenticatedActor): boolean {
     hasRole(actor, "ICC") ||
     hasRole(actor, "ICCA") ||
     hasRole(actor, "CN") ||
+    hasRole(actor, "CNA") ||
     hasRole(actor, "RC") ||
+    hasRole(actor, "RCA") ||
     hasRole(actor, "PROJECT_MANAGER")
   );
 }
