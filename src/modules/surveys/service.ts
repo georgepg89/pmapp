@@ -129,6 +129,9 @@ export async function listSurveys(
       priority: true,
       confidentiality: true,
       owner: { select: { id: true, fullName: true, loginId: true } },
+      createdBy: { select: { fullName: true } },
+      updatedBy: { select: { fullName: true } },
+      updatedAt: true,
       costEstimates: {
         where: { deletedAt: null },
         take: 1,
@@ -158,6 +161,8 @@ export async function listSurveys(
           isSelectedForEvent: true,
           seatingCapacity: true,
           totalEstimatedCostInr: true,
+          inspectedBy: { select: { fullName: true } },
+          updatedAt: true,
         },
       },
       _count: {

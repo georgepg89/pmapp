@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatDateTimeIST } from "@/lib/utils";
 import { createSurveyAction, deleteSurveyAction } from "@/modules/surveys/actions";
 
 interface SurveySummary {
@@ -26,6 +27,9 @@ interface SurveySummary {
   priority: string;
   confidentiality: string;
   ownerName: string;
+  createdByName: string;
+  lastUpdatedByName: string | null;
+  lastUpdatedAt: string;
   latestCostLabel: string | null;
   subVenueCount: number;
   selectedSubVenueCount: number;
@@ -325,6 +329,17 @@ export function SurveysListClient({
                           {s.subVenueCount > 0
                             ? ` • ${s.selectedSubVenueCount}/${s.subVenueCount} Sub-Venues Selected`
                             : ""}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                          Added by <span className="font-medium text-foreground">{s.createdByName}</span>
+                          {s.lastUpdatedByName ? (
+                            <>
+                              {" "}
+                              • Last updated by{" "}
+                              <span className="font-medium text-foreground">{s.lastUpdatedByName}</span>{" "}
+                              ({formatDateTimeIST(s.lastUpdatedAt)})
+                            </>
+                          ) : null}
                         </div>
                       </td>
                       <td className="py-3 pr-3">

@@ -36,6 +36,16 @@ export default async function SurveysPage() {
         );
         const subVenueCostLabel =
           combinedSubCostInr > 0 ? formatInr(combinedSubCostInr) : null;
+
+        // Pick the most recent updater across the venue itself and its sub-venue checklists
+        let lastUpdatedByName = s.updatedBy?.fullName ?? null;
+        let lastUpdatedAt = s.updatedAt;
+        for (const sv of s.subVenues) {
+          if (sv.inspectedBy?.fullName && sv.updatedAt >= lastUpdatedAt) {
+            lastUpdatedByName = sv.inspectedBy.fullName;
+            lastUpdatedAt = sv.updatedAt;
+          }
+        }
         return {
           id: s.id,
           referenceNo: s.referenceNo,
@@ -54,6 +64,9 @@ export default async function SurveysPage() {
           priority: s.priority,
           confidentiality: s.confidentiality,
           ownerName: s.owner.fullName,
+          createdByName: s.createdBy.fullName,
+          lastUpdatedByName,
+          lastUpdatedAt: lastUpdatedAt.toISOString(),
           latestCostLabel:
             subVenueCostLabel ??
             (ver ? `${est.currency} ${ver.grandTotalAmount.toFixed(0)}` : null),
