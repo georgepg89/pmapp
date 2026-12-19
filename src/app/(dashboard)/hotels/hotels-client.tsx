@@ -2,394 +2,473 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Plus } from "lucide-react";
+import {
+  Building2,
+  Calendar,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  LayoutList,
+  MessageSquarePlus,
+  Plus,
+  Save,
+  Table2,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   createHotelAction,
-  updateHotelBookingAction,
+  deleteHotelAction,
+  saveHotelInspectionAction,
 } from "@/modules/hotels/actions";
+import {
+  computeHotelChecklistSummary,
+  formatHotelTypeLabel,
+  HOTEL_CHECKLIST_SECTIONS,
+  HOTEL_TYPE_OPTIONS,
+  type HotelChecklistResponsesMap,
+  type HotelQuestion,
+} from "@/modules/hotels/hotel-checklist-spec";
+import {
+  formatIndianFigures,
+  formatInr,
+  formatInrScaleHint,
+} from "@/modules/surveys/sub-venue-spec";
 
-interface HotelRow {
+interface VenueOption {
   id: string;
+  referenceNo: string;
+  title: string;
+  locationName: string;
+}
+
+interface HotelRecord {
+  id: string;
+  surveyId: string | null;
+  venueLabel: string | null;
   name: string;
   category: string;
   area: string;
   address: string;
   distanceToVenueKm: string | null;
+  travelTimeMinutes: number | null;
   totalRooms: number;
   blockedRooms: number;
-  guestsPerRoom: number;
-  bedCapacity: number;
-  nights: number;
   ratePerNight: string;
-  gstPercent: string;
-  currency: string;
-  mealPlan: string;
-  totalWithGst: string;
-  contactPerson: string | null;
-  contactPhone: string | null;
   status: string;
-  notes: string | null;
+  inspectionResponses: HotelChecklistResponsesMap;
+  inspectedByName: string | null;
+  canDelete: boolean;
 }
 
 const HOTEL_STATUSES = [
-  "SHORTLISTED",
-  "SITE_VISITED",
-  "PROPOSAL_RECEIVED",
-  "NEGOTIATING",
-  "BLOCKED",
-  "CONFIRMED",
-  "REJECTED",
+  { code: "SHORTLISTED", label: "Shortlisted" },
+  { code: "SITE_VISITED", label: "Site Visited" },
+  { code: "PROPOSAL_RECEIVED", label: "Proposal Received" },
+  { code: "NEGOTIATING", label: "Negotiating" },
+  { code: "BLOCKED", label: "Rooms Blocked" },
+  { code: "CONFIRMED", label: "Confirmed" },
+  { code: "REJECTED", label: "Not Proceeding" },
 ] as const;
 
+function getNowIstDateTimeLocal(): string {
+  const now = new Date();
+  const istMs = now.getTime() + 5.5 * 60 * 60 * 1000;
+  return new Date(istMs).toISOString().slice(0, 16);
+}
+
 export function HotelsWorkspaceClient({
+  initialVenueId,
+  venues,
   hotels,
-  summary,
   canCreate,
   canEdit,
 }: {
-  hotels: HotelRow[];
-  summary: {
-    totalEventAttendees: number;
-    targetAttendees: number;
-    totalHotels: number;
-    totalBlockedRooms: number;
-    totalBlockedBeds: number;
-    confirmedBeds: number;
-    remainingAttendeesToPlace: number;
-    coveragePercent: number;
-    estimatedTotalCostInr: string;
-  };
+  initialVenueId: string;
+  venues: VenueOption[];
+  hotels: HotelRecord[];
   canCreate: boolean;
   canEdit: boolean;
 }) {
   const router = useRouter();
-  const [showCreate, setShowCreate] = React.useState(false);
-  const [areaFilter, setAreaFilter] = React.useState("");
-  const [statusFilter, setStatusFilter] = React.useState("ALL");
+  const topRef = React.useRef<HTMLDivElement | null>(null);
 
-  const [name, setName] = React.useState("");
-  const [category, setCategory] = React.useState("FOUR_STAR");
-  const [area, setArea] = React.useState("Marine Drive");
-  const [address, setAddress] = React.useState("");
-  const [distanceToVenueKm, setDistanceToVenueKm] = React.useState("");
-  const [totalRooms, setTotalRooms] = React.useState("100");
-  const [blockedRooms, setBlockedRooms] = React.useState("50");
-  const [guestsPerRoom, setGuestsPerRoom] = React.useState("2");
-  const [nights, setNights] = React.useState("3");
-  const [ratePerNight, setRatePerNight] = React.useState("5500");
-  const [gstPercent, setGstPercent] = React.useState("12");
-  const [mealPlan, setMealPlan] = React.useState("CP (Breakfast Included)");
-  const [contactPerson, setContactPerson] = React.useState("");
-  const [contactPhone, setContactPhone] = React.useState("");
-  const [status, setStatus] = React.useState("SHORTLISTED");
-  const [notes, setNotes] = React.useState("");
+  const [venueFilter, setVenueFilter] = React.useState<string>(initialVenueId || "ALL");
+  const [viewMode, setViewMode] = React.useState<"list" | "compare">("list");
+  const [search, setSearch] = React.useState("");
+  const [showCreate, setShowCreate] = React.useState(false);
+
+  // Quick 4-field Add Hotel state
+  const [newSurveyId, setNewSurveyId] = React.useState<string>(
+    initialVenueId && initialVenueId !== "ALL" ? initialVenueId : venues[0]?.id ?? ""
+  );
+  const [newName, setNewName] = React.useState("");
+  const [newAddress, setNewAddress] = React.useState("");
+  const [newCategory, setNewCategory] = React.useState("FOUR_STAR");
+  const [creating, setCreating] = React.useState(false);
+
+  // Active hotel checklist editor state (starts CLOSED so saved checklists don't clutter!)
+  const [activeHotelId, setActiveHotelId] = React.useState<string>("");
+  const activeHotel = React.useMemo(
+    () => hotels.find((h) => h.id === activeHotelId) ?? null,
+    [hotels, activeHotelId]
+  );
+
+  const [draftSurveyId, setDraftSurveyId] = React.useState("");
+  const [draftName, setDraftName] = React.useState("");
+  const [draftAddress, setDraftAddress] = React.useState("");
+  const [draftCategory, setDraftCategory] = React.useState("FOUR_STAR");
+  const [draftStatus, setDraftStatus] = React.useState("SITE_VISITED");
+  const [draftResponses, setDraftResponses] = React.useState<HotelChecklistResponsesMap>({});
+  const [isDirty, setIsDirty] = React.useState(false);
+  const [savingChecklist, setSavingChecklist] = React.useState(false);
+  const [deletingId, setDeletingId] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
-  const [saving, setSaving] = React.useState(false);
 
-  const filtered = hotels.filter((h) => {
-    if (statusFilter !== "ALL" && h.status !== statusFilter) return false;
-    const q = areaFilter.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      h.name.toLowerCase().includes(q) ||
-      h.area.toLowerCase().includes(q) ||
-      h.category.toLowerCase().includes(q)
-    );
-  });
+  React.useEffect(() => {
+    if (activeHotel) {
+      setDraftSurveyId(activeHotel.surveyId ?? "");
+      setDraftName(activeHotel.name);
+      setDraftAddress(activeHotel.address);
+      setDraftCategory(activeHotel.category);
+      setDraftStatus(activeHotel.status);
+      const initialResponses: HotelChecklistResponsesMap = {
+        ...(activeHotel.inspectionResponses ?? {}),
+      };
+      if (!initialResponses.visitDateTime?.value) {
+        initialResponses.visitDateTime = { value: getNowIstDateTimeLocal() };
+      }
+      setDraftResponses(initialResponses);
+      setIsDirty(false);
+    }
+  }, [activeHotel]);
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setFeedback(null);
-    const res = await createHotelAction({
-      name,
-      category,
-      area,
-      address,
-      distanceToVenueKm: distanceToVenueKm ? Number(distanceToVenueKm) : null,
-      totalRooms: Number(totalRooms || 0),
-      blockedRooms: Number(blockedRooms || 0),
-      guestsPerRoom: Number(guestsPerRoom || 2),
-      nights: Number(nights || 3),
-      ratePerNight: Number(ratePerNight || 0),
-      gstPercent: Number(gstPercent || 12),
-      currency: "INR",
-      mealPlan,
-      contactPerson,
-      contactPhone,
-      status,
-      notes,
+  const enrichedHotels = React.useMemo(
+    () =>
+      hotels.map((h) => ({
+        ...h,
+        checklist: computeHotelChecklistSummary(h.inspectionResponses),
+      })),
+    [hotels]
+  );
+
+  const filteredHotels = React.useMemo(() => {
+    return enrichedHotels.filter((h) => {
+      if (venueFilter !== "ALL") {
+        if (venueFilter === "UNLINKED" && h.surveyId !== null) return false;
+        if (venueFilter !== "UNLINKED" && h.surveyId !== venueFilter) return false;
+      }
+      const q = search.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        h.name.toLowerCase().includes(q) ||
+        h.address.toLowerCase().includes(q) ||
+        (h.venueLabel ?? "").toLowerCase().includes(q)
+      );
     });
-    setSaving(false);
+  }, [enrichedHotels, venueFilter, search]);
+
+  const selectedVenueObj = React.useMemo(
+    () => venues.find((v) => v.id === venueFilter) ?? null,
+    [venues, venueFilter]
+  );
+
+  const totalBlockableInView = React.useMemo(
+    () =>
+      filteredHotels.reduce(
+        (sum, h) =>
+          h.status === "REJECTED"
+            ? sum
+            : sum + Math.max(h.checklist.totalBlockableRooms, h.blockedRooms),
+        0
+      ),
+    [filteredHotels]
+  );
+
+  const activeSummary = React.useMemo(
+    () => computeHotelChecklistSummary(draftResponses),
+    [draftResponses]
+  );
+
+  async function handleCreateHotel(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newName.trim() || !newAddress.trim()) return;
+    setCreating(true);
+    setFeedback(null);
+
+    const res = await createHotelAction({
+      surveyId: newSurveyId || null,
+      name: newName.trim(),
+      category: newCategory,
+      area: newAddress.trim().slice(0, 120),
+      address: newAddress.trim(),
+      status: "SITE_VISITED",
+      currency: "INR",
+    });
+
+    setCreating(false);
     if (!res.ok) {
       setFeedback({ type: "err", text: res.error.message });
       return;
     }
-    setName("");
-    setAddress("");
-    setContactPerson("");
-    setContactPhone("");
-    setNotes("");
+
+    setNewName("");
+    setNewAddress("");
     setShowCreate(false);
-    setFeedback({ type: "ok", text: "Hotel added to Kochi accommodation plan." });
+    setActiveHotelId(res.data.id);
+    if (newSurveyId && venueFilter !== "ALL" && venueFilter !== newSurveyId) {
+      setVenueFilter(newSurveyId);
+    }
+    setFeedback({
+      type: "ok",
+      text: "Hotel added! Fill in the Rooming Coordinator checklist below (you can save partially anytime).",
+    });
     router.refresh();
   }
 
-  async function handleStatusChange(hotelId: string, nextStatus: string) {
-    const res = await updateHotelBookingAction({ hotelId, status: nextStatus });
+  async function handleSaveChecklist() {
+    if (!activeHotel) return;
+    setSavingChecklist(true);
+    setFeedback(null);
+
+    const res = await saveHotelInspectionAction({
+      hotelId: activeHotel.id,
+      surveyId: draftSurveyId || null,
+      name: draftName.trim() || activeHotel.name,
+      category: draftCategory,
+      area: draftAddress.trim().slice(0, 120),
+      address: draftAddress.trim() || activeHotel.address,
+      status: draftStatus,
+      inspectionResponses: draftResponses,
+    });
+
+    setSavingChecklist(false);
     if (!res.ok) {
       setFeedback({ type: "err", text: res.error.message });
       return;
     }
+
+    const savedName = draftName.trim() || activeHotel.name;
+    setIsDirty(false);
+    setActiveHotelId("");
+    setFeedback({
+      type: "ok",
+      text: `✓ Saved "${savedName}" (${res.data.answeredCount} items filled, ${res.data.totalBlockableRooms} blockable rooms). Click "Edit / View" anytime to update.`,
+    });
+    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     router.refresh();
+  }
+
+  async function handleDeleteHotel(h: HotelRecord) {
+    const ok = window.confirm(
+      `Delete hotel "${h.name}"?\n\nUse this to remove a hotel you are not proceeding with.`
+    );
+    if (!ok) return;
+    setDeletingId(h.id);
+    setFeedback(null);
+    const res = await deleteHotelAction(h.id);
+    setDeletingId(null);
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+    if (activeHotelId === h.id) setActiveHotelId("");
+    setFeedback({ type: "ok", text: `Removed hotel "${h.name}".` });
+    router.refresh();
+  }
+
+  function updateAnswer(
+    key: string,
+    patch: {
+      value?: string | number | null;
+      secondaryValue?: string | number | null;
+      comment?: string | null;
+    }
+  ) {
+    setDraftResponses((prev) => ({
+      ...prev,
+      [key]: {
+        ...prev[key],
+        ...patch,
+      },
+    }));
+    setIsDirty(true);
   }
 
   return (
-    <div className="space-y-6">
+    <div ref={topRef} className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Kochi Hotels & Attendee Accommodation
+            Hotel Surveys &amp; Rooming Coordinator Checklist
           </h1>
           <p className="text-sm text-muted-foreground">
-            Track room blocks, negotiated rates, GST, and bed capacity in Kochi for{" "}
-            <strong>{summary.targetAttendees.toLocaleString()} stay guests</strong>{" "}
-            (out of {summary.totalEventAttendees.toLocaleString()} total event attendees; rest self-arranged).
+            Link hotels to each proposed venue, complete field inspections in ₹ INR, compare side-by-side, and export Venue + Hotels reports.
           </p>
         </div>
         {canCreate && (
-          <Button onClick={() => setShowCreate((v) => !v)}>
+          <Button
+            onClick={() => {
+              setActiveHotelId("");
+              if (venueFilter !== "ALL" && venueFilter !== "UNLINKED") {
+                setNewSurveyId(venueFilter);
+              }
+              setShowCreate((v) => !v);
+            }}
+          >
             <Plus className="h-4 w-4" />
-            {showCreate ? "Cancel" : "Add Hotel / Room Block"}
+            {showCreate ? "Cancel" : "Add Hotel Inspection"}
           </Button>
         )}
       </div>
 
-      {/* 8,000-Attendee Capacity Progress Tracker */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle>
-                Attendee Stay Coverage: {summary.totalBlockedBeds.toLocaleString()} /{" "}
-                {summary.targetAttendees.toLocaleString()} Attendees ({summary.coveragePercent}%)
-              </CardTitle>
-              <CardDescription>
-                Confirmed / Blocked beds: {summary.confirmedBeds.toLocaleString()} • Remaining to
-                place: {summary.remainingAttendeesToPlace.toLocaleString()} attendees
-              </CardDescription>
-            </div>
-            <div className="text-right">
-              <div className="text-xs text-muted-foreground">Estimated Stay Budget (incl. GST)</div>
-              <div className="text-lg font-bold text-primary">
-                INR {Number(summary.estimatedTotalCostInr).toLocaleString()}
-              </div>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="h-3 w-full overflow-hidden rounded-full bg-secondary">
-            <div
-              className="h-full bg-primary transition-all"
-              style={{ width: `${summary.coveragePercent}%` }}
-            />
-          </div>
-          <div className="grid gap-3 text-xs sm:grid-cols-4">
-            <div className="rounded-md bg-muted/40 p-2.5">
-              <span className="text-muted-foreground">Shortlisted / Partner Hotels</span>
-              <div className="text-base font-semibold">{summary.totalHotels}</div>
-            </div>
-            <div className="rounded-md bg-muted/40 p-2.5">
-              <span className="text-muted-foreground">Total Rooms Blocked</span>
-              <div className="text-base font-semibold">
-                {summary.totalBlockedRooms.toLocaleString()} rooms
-              </div>
-            </div>
-            <div className="rounded-md bg-muted/40 p-2.5">
-              <span className="text-muted-foreground">Confirmed Bed Capacity</span>
-              <div className="text-base font-semibold text-emerald-700">
-                {summary.confirmedBeds.toLocaleString()} pax
-              </div>
-            </div>
-            <div className="rounded-md bg-muted/40 p-2.5">
-              <span className="text-muted-foreground">Still Needed</span>
-              <div className="text-base font-semibold text-amber-700">
-                {summary.remainingAttendeesToPlace.toLocaleString()} pax
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
       {feedback && (
         <div
-          className={`rounded-md border p-3 text-sm ${
+          className={`flex items-center justify-between gap-2 rounded-md border p-3 text-sm font-medium ${
             feedback.type === "ok"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              ? "border-emerald-300 bg-emerald-50 text-emerald-900"
               : "border-red-200 bg-red-50 text-red-700"
           }`}
         >
-          {feedback.text}
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="opacity-70 hover:opacity-100"
+            aria-label="Dismiss"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
 
+      {/* Venue Selector Filter + Combined Venue+Hotels Report Export */}
+      <Card className="border-primary/25 bg-primary/[0.03]">
+        <CardContent className="flex flex-col gap-3 pt-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-1 flex-wrap items-center gap-3">
+            <div className="min-w-[240px] flex-1 max-w-md space-y-1">
+              <label className="text-xs font-semibold text-foreground">
+                Select Proposed Venue (Filter Nearby Hotels)
+              </label>
+              <select
+                value={venueFilter}
+                onChange={(e) => setVenueFilter(e.target.value)}
+                className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm font-medium"
+              >
+                <option value="ALL">All Proposed Venues ({hotels.length} hotels)</option>
+                {venues.map((v) => {
+                  const count = hotels.filter((h) => h.surveyId === v.id).length;
+                  return (
+                    <option key={v.id} value={v.id}>
+                      {v.referenceNo} — {v.title} ({count} hotel{count === 1 ? "" : "s"})
+                    </option>
+                  );
+                })}
+                <option value="UNLINKED">Unlinked Hotels</option>
+              </select>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-4">
+              <Badge variant="outline">Hotels Shown: {filteredHotels.length}</Badge>
+              <Badge variant="default">
+                Total Blockable Rooms: {totalBlockableInView.toLocaleString()}
+              </Badge>
+            </div>
+          </div>
+
+          {selectedVenueObj && (
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={`/api/surveys/${selectedVenueObj.id}/venue-hotels-report?format=pdf`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Venue + Hotels Report (PDF)
+              </a>
+              <a
+                href={`/api/surveys/${selectedVenueObj.id}/venue-hotels-report?format=xlsx`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium hover:bg-accent"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
+                Excel (.xlsx)
+              </a>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Fast 4-Field Add Hotel Form */}
       {showCreate && canCreate && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Add Partner / Candidate Hotel in Kochi</CardTitle>
+        <Card className="border-dashed border-primary/40">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Add Hotel Near Proposed Venue</CardTitle>
             <CardDescription>
-              Automatically calculates bed capacity (Blocked Rooms × Guests/Room) and stay cost including GST.
+              Select the proposed venue from the dropdown, enter basic hotel info, and start the Rooming Coordinator checklist.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleCreate} className="grid gap-3 md:grid-cols-4">
-              <Input
-                required
-                className="md:col-span-2"
-                placeholder="Hotel Name (e.g. Grand Hyatt Kochi Bolgatty) *"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-              <select
-                className="h-9 rounded-md border border-input bg-card px-2 text-xs"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-              >
-                <option value="FIVE_STAR">5-Star Luxury</option>
-                <option value="FOUR_STAR">4-Star Business</option>
-                <option value="THREE_STAR">3-Star Comfort</option>
-                <option value="RESORT">Resort / Waterfront</option>
-                <option value="SERVICE_APARTMENT">Service Apartments</option>
-                <option value="BUDGET">Budget / Group Stay</option>
-              </select>
-              <Input
-                required
-                placeholder="Kochi Area (e.g. Edappally, Marine Drive) *"
-                value={area}
-                onChange={(e) => setArea(e.target.value)}
-              />
-              <Input
-                required
-                className="md:col-span-2"
-                placeholder="Address *"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-              />
-              <Input
-                type="number"
-                step="any"
-                min={0}
-                placeholder="Distance to Main Venue (km)"
-                value={distanceToVenueKm}
-                onChange={(e) => setDistanceToVenueKm(e.target.value)}
-              />
-              <select
-                className="h-9 rounded-md border border-input bg-card px-2 text-xs"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-              >
-                {HOTEL_STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    Status: {st.replace(/_/g, " ")}
-                  </option>
-                ))}
-              </select>
+            <form onSubmit={handleCreateHotel} className="grid gap-3 md:grid-cols-2">
+              <div className="space-y-1">
+                <label className="text-xs font-medium">Proposed Venue (Connected Venue)</label>
+                <select
+                  value={newSurveyId}
+                  onChange={(e) => setNewSurveyId(e.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
+                >
+                  <option value="">-- Select Proposed Venue --</option>
+                  {venues.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.referenceNo} — {v.title} ({v.locationName})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] text-muted-foreground">Total Hotel Rooms</label>
-                <Input
-                  type="number"
-                  min={0}
-                  value={totalRooms}
-                  onChange={(e) => setTotalRooms(e.target.value)}
-                />
+                <label className="text-xs font-medium">Hotel Type *</label>
+                <select
+                  value={newCategory}
+                  onChange={(e) => setNewCategory(e.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
+                >
+                  {HOTEL_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
               </div>
+
               <div className="space-y-1">
-                <label className="text-[11px] text-muted-foreground">Rooms to Block *</label>
+                <label className="text-xs font-medium">Name of the Hotel *</label>
                 <Input
-                  type="number"
-                  min={0}
                   required
-                  value={blockedRooms}
-                  onChange={(e) => setBlockedRooms(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] text-muted-foreground">Guests / Room</label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={guestsPerRoom}
-                  onChange={(e) => setGuestsPerRoom(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] text-muted-foreground">Nights</label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={nights}
-                  onChange={(e) => setNights(e.target.value)}
+                  placeholder="e.g. Grand Hyatt Kochi Bolgatty"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] text-muted-foreground">Rate / Night (INR)</label>
+                <label className="text-xs font-medium">Hotel Address / Location *</label>
                 <Input
-                  type="number"
-                  step="any"
-                  min={0}
-                  value={ratePerNight}
-                  onChange={(e) => setRatePerNight(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] text-muted-foreground">GST (%)</label>
-                <Input
-                  type="number"
-                  step="any"
-                  min={0}
-                  max={100}
-                  value={gstPercent}
-                  onChange={(e) => setGstPercent(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] text-muted-foreground">Meal Plan</label>
-                <Input value={mealPlan} onChange={(e) => setMealPlan(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] text-muted-foreground">Hotel Contact Person</label>
-                <Input
-                  placeholder="Sales Manager Name"
-                  value={contactPerson}
-                  onChange={(e) => setContactPerson(e.target.value)}
+                  required
+                  placeholder="e.g. Bolgatty Island, Mulavukad, Kochi"
+                  value={newAddress}
+                  onChange={(e) => setNewAddress(e.target.value)}
                 />
               </div>
 
-              <Input
-                placeholder="Contact Phone"
-                value={contactPhone}
-                onChange={(e) => setContactPhone(e.target.value)}
-              />
-              <Input
-                className="md:col-span-3"
-                placeholder="Negotiation notes, shuttle bus parking, check-in terms..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-
-              <div className="md:col-span-4">
-                <Button type="submit" disabled={saving}>
-                  {saving ? "Saving..." : "Save Hotel"}
+              <div className="md:col-span-2">
+                <Button type="submit" disabled={creating}>
+                  <Plus className="h-4 w-4" />
+                  {creating ? "Adding..." : "Add Hotel & Start Checklist →"}
                 </Button>
               </div>
             </form>
@@ -397,102 +476,718 @@ export function HotelsWorkspaceClient({
         </Card>
       )}
 
+      {/* ACTIVE HOTEL CHECKLIST EDITOR (Auto-collapses when saved!) */}
+      {activeHotel && (
+        <div className="space-y-4">
+          <div className="sticky top-14 z-20 rounded-lg border border-blue-300 bg-card/95 p-3.5 shadow-sm backdrop-blur">
+            <div className="grid gap-2.5 md:grid-cols-12 md:items-center">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 md:col-span-8">
+                <select
+                  disabled={!canEdit}
+                  value={draftSurveyId}
+                  onChange={(e) => {
+                    setDraftSurveyId(e.target.value);
+                    setIsDirty(true);
+                  }}
+                  className="h-8 rounded-md border border-input bg-card px-2 text-xs font-medium"
+                  title="Linked Proposed Venue"
+                >
+                  <option value="">No Venue Linked</option>
+                  {venues.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      Venue: {v.title}
+                    </option>
+                  ))}
+                </select>
+
+                <Input
+                  disabled={!canEdit}
+                  value={draftName}
+                  onChange={(e) => {
+                    setDraftName(e.target.value);
+                    setIsDirty(true);
+                  }}
+                  className="h-8 text-xs font-semibold"
+                  placeholder="Hotel Name"
+                />
+
+                <select
+                  disabled={!canEdit}
+                  value={draftCategory}
+                  onChange={(e) => {
+                    setDraftCategory(e.target.value);
+                    setIsDirty(true);
+                  }}
+                  className="h-8 rounded-md border border-input bg-card px-2 text-xs"
+                >
+                  {HOTEL_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      Type: {opt.label}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  disabled={!canEdit}
+                  value={draftStatus}
+                  onChange={(e) => {
+                    setDraftStatus(e.target.value);
+                    setIsDirty(true);
+                  }}
+                  className="h-8 rounded-md border border-input bg-card px-2 text-xs"
+                >
+                  {HOTEL_STATUSES.map((st) => (
+                    <option key={st.code} value={st.code}>
+                      Status: {st.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 md:col-span-4 md:justify-end">
+                <Badge variant="outline">
+                  {activeSummary.answeredCount}/{activeSummary.totalQuestions} filled
+                </Badge>
+                {canEdit && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleSaveChecklist}
+                    disabled={savingChecklist}
+                  >
+                    <Save className="h-4 w-4" />
+                    {savingChecklist
+                      ? "Saving..."
+                      : isDirty
+                        ? "Save & Close *"
+                        : "Save & Close"}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setActiveHotelId("")}
+                >
+                  <X className="h-4 w-4" /> Close
+                </Button>
+              </div>
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+              <span>
+                Address:{" "}
+                <input
+                  disabled={!canEdit}
+                  value={draftAddress}
+                  onChange={(e) => {
+                    setDraftAddress(e.target.value);
+                    setIsDirty(true);
+                  }}
+                  className="w-64 border-b border-dashed border-border bg-transparent text-foreground focus:outline-none"
+                />
+              </span>
+              <span>
+                • Total Blockable Rooms:{" "}
+                <strong className="text-foreground">
+                  {activeSummary.totalBlockableRooms}
+                </strong>
+              </span>
+              {activeSummary.estimatedPerNightInr > 0 && (
+                <span>
+                  • Est. Per-Night Block:{" "}
+                  <strong className="font-mono text-emerald-700">
+                    {formatInr(activeSummary.estimatedPerNightInr)}
+                  </strong>
+                </span>
+              )}
+            </div>
+          </div>
+
+          {HOTEL_CHECKLIST_SECTIONS.map((section) => (
+            <Card key={section.id}>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">{section.title}</CardTitle>
+                <CardDescription>{section.description}</CardDescription>
+              </CardHeader>
+              <CardContent className="divide-y divide-border">
+                {section.questions.map((q) => (
+                  <HotelQuestionField
+                    key={`${activeHotel.id}:${q.key}`}
+                    question={q}
+                    entry={draftResponses[q.key]}
+                    canEdit={canEdit}
+                    onChange={(patch) => updateAnswer(q.key, patch)}
+                  />
+                ))}
+              </CardContent>
+            </Card>
+          ))}
+
+          {canEdit && (
+            <div className="flex items-center justify-end gap-2 rounded-lg border border-emerald-300 bg-emerald-50/50 p-3.5">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setActiveHotelId("")}
+              >
+                Close Without Saving
+              </Button>
+              <Button
+                type="button"
+                onClick={handleSaveChecklist}
+                disabled={savingChecklist}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {savingChecklist ? "Saving..." : `Save & Close "${draftName}" Checklist`}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* HOTELS LIST / SIDE-BY-SIDE COMPARISON */}
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle>Hotel Room Blocks ({filtered.length})</CardTitle>
-            <CardDescription>Update negotiation & booking status inline as rooms are confirmed.</CardDescription>
+            <CardTitle>
+              {selectedVenueObj
+                ? `Hotels Near ${selectedVenueObj.title} (${filteredHotels.length})`
+                : `All Inspected Hotels (${filteredHotels.length})`}
+            </CardTitle>
+            <CardDescription>
+              Switch between List View and Side-by-Side Comparison to evaluate distance, offered ₹ rates, room counts, and ratings.
+            </CardDescription>
           </div>
-          <div className="flex gap-2">
-            <select
-              className="h-9 rounded-md border border-input bg-card px-2 text-xs"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="ALL">All Statuses</option>
-              {HOTEL_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {st.replace(/_/g, " ")}
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-md border border-border bg-card p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 font-medium ${
+                  viewMode === "list"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <LayoutList className="h-3.5 w-3.5" /> List
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("compare")}
+                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 font-medium ${
+                  viewMode === "compare"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Table2 className="h-3.5 w-3.5" /> Compare Side-by-Side
+              </button>
+            </div>
             <Input
-              className="w-56"
-              placeholder="Search hotel or Kochi area..."
-              value={areaFilter}
-              onChange={(e) => setAreaFilter(e.target.value)}
+              className="w-48"
+              placeholder="Search hotel..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
             />
           </div>
         </CardHeader>
+
         <CardContent className="overflow-x-auto">
-          {filtered.length === 0 ? (
+          {filteredHotels.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">
               <Building2 className="mx-auto mb-2 h-6 w-6 opacity-50" />
-              No hotels added yet. Click &ldquo;Add Hotel / Room Block&rdquo; to start planning stays for {summary.targetAttendees.toLocaleString()} guests.
+              No hotel surveys found for this selection. Click &ldquo;Add Hotel Inspection&rdquo; above to begin.
             </div>
-          ) : (
+          ) : viewMode === "list" ? (
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-border uppercase text-muted-foreground">
-                  <th className="py-2 pr-3">Hotel & Kochi Area</th>
-                  <th className="py-2 pr-3">Rooms & Beds</th>
-                  <th className="py-2 pr-3">Rate / Night & GST</th>
-                  <th className="py-2 pr-3">Est. Total (incl. GST)</th>
-                  <th className="py-2 pr-3">Contact</th>
-                  <th className="py-2">Status</th>
+                  <th className="py-2.5 pr-3">Hotel &amp; Linked Venue</th>
+                  <th className="py-2.5 pr-3">Type</th>
+                  <th className="py-2.5 pr-3">Distance / Time</th>
+                  <th className="py-2.5 pr-3">Blockable Rooms</th>
+                  <th className="py-2.5 pr-3">Double Rate (₹)</th>
+                  <th className="py-2.5 pr-3">Ratings (R/T/HK)</th>
+                  <th className="py-2.5 pr-3">Status</th>
+                  <th className="py-2.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filtered.map((h) => (
-                  <tr key={h.id} className="hover:bg-muted/40">
-                    <td className="py-3 pr-3">
-                      <div className="font-semibold text-sm">{h.name}</div>
-                      <div className="text-muted-foreground">
-                        {h.area} • {h.category.replace(/_/g, " ")}
-                        {h.distanceToVenueKm ? ` • ${h.distanceToVenueKm} km to venue` : ""}
-                      </div>
-                    </td>
-                    <td className="py-3 pr-3">
-                      <div className="font-semibold">{h.blockedRooms} rooms ({h.bedCapacity} pax)</div>
-                      <div className="text-muted-foreground">
-                        {h.guestsPerRoom}/room • {h.nights} nights • {h.mealPlan}
-                      </div>
-                    </td>
-                    <td className="py-3 pr-3 font-mono">
-                      <div>{h.currency} {Number(h.ratePerNight).toLocaleString()}</div>
-                      <div className="text-muted-foreground">+ {h.gstPercent}% GST</div>
-                    </td>
-                    <td className="py-3 pr-3 font-mono font-semibold text-primary">
-                      {h.currency} {Number(h.totalWithGst).toLocaleString()}
-                    </td>
-                    <td className="py-3 pr-3 text-muted-foreground">
-                      <div>{h.contactPerson ?? "—"}</div>
-                      <div>{h.contactPhone ?? ""}</div>
-                    </td>
-                    <td className="py-3">
-                      {canEdit ? (
-                        <select
-                          className="rounded border border-input bg-card px-2 py-1 text-xs"
-                          value={h.status}
-                          onChange={(e) => handleStatusChange(h.id, e.target.value)}
-                        >
-                          {HOTEL_STATUSES.map((st) => (
-                            <option key={st} value={st}>
-                              {st.replace(/_/g, " ")}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <Badge variant="outline">{h.status}</Badge>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {filteredHotels.map((h) => {
+                  const isOpen = h.id === activeHotelId;
+                  const blockable = Math.max(h.checklist.totalBlockableRooms, h.blockedRooms);
+                  return (
+                    <tr
+                      key={h.id}
+                      className={isOpen ? "bg-blue-50/60" : "hover:bg-muted/40"}
+                    >
+                      <td className="py-3 pr-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-semibold">{h.name}</span>
+                          {h.checklist.answeredCount > 0 ? (
+                            <Badge variant="success" className="gap-1 text-[10px]">
+                              <CheckCircle2 className="h-3 w-3" /> Saved
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-[10px]">
+                              Pending
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {h.venueLabel ? (
+                            <span className="font-medium text-primary">
+                              Venue: {h.venueLabel}
+                            </span>
+                          ) : (
+                            <span>No venue linked</span>
+                          )}{" "}
+                          • {h.checklist.answeredCount}/{h.checklist.totalQuestions} items
+                        </div>
+                      </td>
+                      <td className="py-3 pr-3">
+                        <Badge variant="secondary">{formatHotelTypeLabel(h.category)}</Badge>
+                      </td>
+                      <td className="py-3 pr-3">
+                        <div>
+                          {h.checklist.distanceKm != null
+                            ? `${h.checklist.distanceKm} km`
+                            : h.distanceToVenueKm
+                              ? `${h.distanceToVenueKm} km`
+                              : "—"}
+                        </div>
+                        <div className="text-muted-foreground">
+                          {h.checklist.travelTimeMinutes != null
+                            ? `${h.checklist.travelTimeMinutes} min`
+                            : h.travelTimeMinutes != null
+                              ? `${h.travelTimeMinutes} min`
+                              : ""}
+                        </div>
+                      </td>
+                      <td className="py-3 pr-3">
+                        <div className="font-semibold">{blockable} rooms</div>
+                        {(h.checklist.doubleBlockable > 0 ||
+                          h.checklist.familyBlockable > 0 ||
+                          h.checklist.suiteBlockable > 0) && (
+                          <div className="text-[11px] text-muted-foreground">
+                            D:{h.checklist.doubleBlockable} • F:{h.checklist.familyBlockable} • S:
+                            {h.checklist.suiteBlockable}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 pr-3 font-mono">
+                        {h.checklist.doubleOfferedInr > 0 ? (
+                          <div>
+                            <div className="font-semibold text-emerald-700">
+                              {formatInr(h.checklist.doubleOfferedInr)}
+                            </div>
+                            {h.checklist.doubleOnlineInr > 0 && (
+                              <div className="text-[10px] text-muted-foreground line-through">
+                                {formatInr(h.checklist.doubleOnlineInr)}
+                              </div>
+                            )}
+                          </div>
+                        ) : Number(h.ratePerNight) > 0 ? (
+                          formatInr(h.ratePerNight)
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="py-3 pr-3 text-[11px]">
+                        {h.checklist.roomQuality ||
+                        h.checklist.toiletQuality ||
+                        h.checklist.housekeepingQuality ? (
+                          <span>
+                            {h.checklist.roomQuality || "—"} / {h.checklist.toiletQuality || "—"} /{" "}
+                            {h.checklist.housekeepingQuality || "—"}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">Not rated</span>
+                        )}
+                      </td>
+                      <td className="py-3 pr-3">
+                        <Badge variant="outline">{h.status.replace(/_/g, " ")}</Badge>
+                      </td>
+                      <td className="py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setActiveHotelId(isOpen ? "" : h.id)}
+                            className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+                              isOpen
+                                ? "border border-border bg-muted text-foreground"
+                                : "bg-primary text-primary-foreground hover:bg-primary/90"
+                            }`}
+                          >
+                            {isOpen
+                              ? "Close"
+                              : h.checklist.answeredCount > 0
+                                ? "Edit / View"
+                                : "Fill Checklist"}
+                          </button>
+                          {h.canDelete && (
+                            <button
+                              type="button"
+                              disabled={deletingId === h.id}
+                              onClick={() => handleDeleteHotel(h)}
+                              className="rounded border border-red-200 p-1 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                              title="Delete hotel"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
+            /* SIDE-BY-SIDE COMPARISON MATRIX */
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-border bg-muted/40 uppercase text-muted-foreground">
+                  <th className="px-2.5 py-2">Hotel &amp; Venue</th>
+                  <th className="px-2.5 py-2">Type</th>
+                  <th className="px-2.5 py-2">Dist / Time</th>
+                  <th className="px-2.5 py-2">Blockable (D/F/S)</th>
+                  <th className="px-2.5 py-2">Double (Online → Offered)</th>
+                  <th className="px-2.5 py-2">Family Offered</th>
+                  <th className="px-2.5 py-2">Suite Offered</th>
+                  <th className="px-2.5 py-2">Room / Toilet / HK</th>
+                  <th className="px-2.5 py-2">Breakfast</th>
+                  <th className="px-2.5 py-2">Bus Park / Desk</th>
+                  <th className="px-2.5 py-2">Free Rooms / Comm.</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {filteredHotels.map((h) => {
+                  const c = h.checklist;
+                  return (
+                    <tr key={h.id} className="hover:bg-muted/30">
+                      <td className="px-2.5 py-2.5">
+                        <div className="font-semibold">{h.name}</div>
+                        <div className="text-[11px] text-primary">
+                          {h.venueLabel ?? "Unlinked"}
+                        </div>
+                      </td>
+                      <td className="px-2.5 py-2.5">{formatHotelTypeLabel(h.category)}</td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap">
+                        {c.distanceKm != null ? `${c.distanceKm} km` : "—"} /{" "}
+                        {c.travelTimeMinutes != null ? `${c.travelTimeMinutes}m` : "—"}
+                      </td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap">
+                        <strong>{c.totalBlockableRooms || h.blockedRooms}</strong>{" "}
+                        <span className="text-muted-foreground">
+                          ({c.doubleBlockable}/{c.familyBlockable}/{c.suiteBlockable})
+                        </span>
+                      </td>
+                      <td className="px-2.5 py-2.5 font-mono whitespace-nowrap">
+                        {c.doubleOnlineInr > 0 ? formatInr(c.doubleOnlineInr) : "—"} →{" "}
+                        <strong className="text-emerald-700">
+                          {c.doubleOfferedInr > 0 ? formatInr(c.doubleOfferedInr) : "—"}
+                        </strong>
+                      </td>
+                      <td className="px-2.5 py-2.5 font-mono">
+                        {c.familyOfferedInr > 0 ? formatInr(c.familyOfferedInr) : "—"}
+                      </td>
+                      <td className="px-2.5 py-2.5 font-mono">
+                        {c.suiteOfferedInr > 0 ? formatInr(c.suiteOfferedInr) : "—"}
+                      </td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap">
+                        {c.roomQuality || "—"} / {c.toiletQuality || "—"} /{" "}
+                        {c.housekeepingQuality || "—"}
+                      </td>
+                      <td className="px-2.5 py-2.5">
+                        {c.breakfastIncluded ? c.breakfastIncluded.split(" — ")[0] : "—"}
+                      </td>
+                      <td className="px-2.5 py-2.5">
+                        {c.busParking ? c.busParking.split(" — ")[0] : "—"} /{" "}
+                        {c.welcomeDesk ? c.welcomeDesk.split(" — ")[0] : "—"}
+                      </td>
+                      <td className="px-2.5 py-2.5">
+                        {c.complimentaryRooms > 0 ? `${c.complimentaryRooms} free` : "—"}
+                        {c.commissionRate ? ` • ${c.commissionRate}` : ""}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+function HotelQuestionField({
+  question,
+  entry,
+  canEdit,
+  onChange,
+}: {
+  question: HotelQuestion;
+  entry:
+    | {
+        value?: string | number | null;
+        secondaryValue?: string | number | null;
+        comment?: string | null;
+      }
+    | undefined;
+  canEdit: boolean;
+  onChange: (patch: {
+    value?: string | number | null;
+    secondaryValue?: string | number | null;
+    comment?: string | null;
+  }) => void;
+}) {
+  const rawVal = entry?.value ?? "";
+  const secVal = entry?.secondaryValue ?? "";
+  const commentVal = entry?.comment ?? "";
+  const [showComment, setShowComment] = React.useState(Boolean(commentVal));
+
+  const isFilled =
+    String(rawVal).trim() !== "" ||
+    String(secVal).trim() !== "" ||
+    Boolean(commentVal.trim());
+
+  const selectedMulti = React.useMemo(
+    () =>
+      String(rawVal)
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [rawVal]
+  );
+
+  return (
+    <div className="space-y-2 py-3.5 first:pt-0 last:pb-0">
+      <div className="grid gap-2.5 md:grid-cols-12 md:items-start">
+        <div className="space-y-0.5 md:col-span-5">
+          <label className="flex items-start gap-1.5 text-sm font-medium text-foreground">
+            {isFilled && (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            )}
+            <span>{question.label}</span>
+          </label>
+          {question.helperText && (
+            <p className="text-xs text-muted-foreground">{question.helperText}</p>
+          )}
+        </div>
+
+        <div className="space-y-1.5 md:col-span-7">
+          {question.inputType === "datetime" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1">
+                <Calendar className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  type="datetime-local"
+                  disabled={!canEdit}
+                  value={String(rawVal).slice(0, 16)}
+                  onChange={(e) => onChange({ value: e.target.value })}
+                  className="pl-8"
+                />
+              </div>
+              {canEdit && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onChange({ value: getNowIstDateTimeLocal() })}
+                >
+                  Set Now (IST)
+                </Button>
+              )}
+            </div>
+          )}
+
+          {question.inputType === "daterange" && (
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-0.5">
+                <div className="text-[11px] text-muted-foreground">
+                  {question.primaryLabel ?? "From"}
+                </div>
+                <Input
+                  type="date"
+                  disabled={!canEdit}
+                  value={String(rawVal)}
+                  onChange={(e) => onChange({ value: e.target.value })}
+                />
+              </div>
+              <div className="space-y-0.5">
+                <div className="text-[11px] text-muted-foreground">
+                  {question.secondaryLabel ?? "To"}
+                </div>
+                <Input
+                  type="date"
+                  disabled={!canEdit}
+                  value={String(secVal)}
+                  onChange={(e) => onChange({ secondaryValue: e.target.value })}
+                />
+              </div>
+            </div>
+          )}
+
+          {question.inputType === "dropdown" && (
+            <select
+              disabled={!canEdit}
+              value={String(rawVal)}
+              onChange={(e) => onChange({ value: e.target.value })}
+              className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
+            >
+              <option value="">-- Select option --</option>
+              {(question.options ?? []).map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {question.inputType === "number" && (
+            <div className="flex items-center gap-2">
+              <Input
+                type="number"
+                step="any"
+                min={0}
+                disabled={!canEdit}
+                placeholder={question.placeholder ?? "0"}
+                value={String(rawVal)}
+                onChange={(e) => onChange({ value: e.target.value })}
+                className="font-mono"
+              />
+              {question.unit && (
+                <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                  {question.unit}
+                </span>
+              )}
+            </div>
+          )}
+
+          {question.inputType === "inr_pair" && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="space-y-0.5">
+                <div className="text-[11px] font-medium text-muted-foreground">
+                  {question.primaryLabel ?? "Net Online Price (₹)"}
+                </div>
+                <div className="relative flex items-center">
+                  <span className="pointer-events-none absolute left-2.5 text-sm font-bold text-muted-foreground">
+                    ₹
+                  </span>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    disabled={!canEdit}
+                    placeholder="0"
+                    value={formatIndianFigures(rawVal)}
+                    onChange={(e) =>
+                      onChange({ value: e.target.value.replace(/[^0-9]/g, "") })
+                    }
+                    className="pl-7 font-mono"
+                  />
+                </div>
+                {formatInrScaleHint(rawVal) && (
+                  <div className="text-[10px] text-muted-foreground">
+                    {formatInrScaleHint(rawVal)}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-0.5">
+                <div className="text-[11px] font-medium text-emerald-700">
+                  {question.secondaryLabel ?? "Offered Price (₹)"}
+                </div>
+                <div className="relative flex items-center">
+                  <span className="pointer-events-none absolute left-2.5 text-sm font-bold text-emerald-700">
+                    ₹
+                  </span>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    disabled={!canEdit}
+                    placeholder="0"
+                    value={formatIndianFigures(secVal)}
+                    onChange={(e) =>
+                      onChange({
+                        secondaryValue: e.target.value.replace(/[^0-9]/g, ""),
+                      })
+                    }
+                    className="pl-7 font-mono font-semibold"
+                  />
+                </div>
+                {formatInrScaleHint(secVal) && (
+                  <div className="text-[10px] font-medium text-emerald-700">
+                    {formatInrScaleHint(secVal)}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {question.inputType === "multiselect" && (
+            <div className="flex flex-wrap gap-2">
+              {(question.options ?? []).map((opt) => {
+                const active = selectedMulti.includes(opt);
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => {
+                      const next = active
+                        ? selectedMulti.filter((x) => x !== opt)
+                        : [...selectedMulti, opt];
+                      onChange({ value: next.join(", ") });
+                    }}
+                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card hover:bg-accent"
+                    }`}
+                  >
+                    {active ? "✓ " : ""}
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {question.inputType === "text" && (
+            <Input
+              disabled={!canEdit}
+              placeholder={question.placeholder ?? "Enter response..."}
+              value={String(rawVal)}
+              onChange={(e) => onChange({ value: e.target.value })}
+            />
+          )}
+
+          {question.allowComment !== false && (
+            <div>
+              {!showComment ? (
+                <button
+                  type="button"
+                  onClick={() => setShowComment(true)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                >
+                  <MessageSquarePlus className="h-3 w-3" /> Add comments / observations
+                </button>
+              ) : (
+                <Input
+                  disabled={!canEdit}
+                  placeholder="Comments / observations (optional)..."
+                  value={commentVal}
+                  onChange={(e) => onChange({ comment: e.target.value })}
+                  className="h-8 text-xs"
+                />
+              )}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

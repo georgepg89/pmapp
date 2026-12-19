@@ -3,8 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Trash2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowLeft, Building2, Download, FileSpreadsheet, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { deleteSurveyAction } from "@/modules/surveys/actions";
 import {
@@ -35,6 +34,7 @@ type TabId = (typeof TABS)[number]["id"];
 
 export function SurveyProfileTabs({
   initialTab,
+  linkedHotelCount = 0,
   canDelete = false,
   survey,
   inspectionDetails,
@@ -47,6 +47,7 @@ export function SurveyProfileTabs({
   permissions,
 }: {
   initialTab?: string;
+  linkedHotelCount?: number;
   canDelete?: boolean;
   survey: SurveyOverviewData;
   inspectionDetails: VenueGeneralDetails;
@@ -112,12 +113,27 @@ export function SurveyProfileTabs({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline">{survey.status.replace(/_/g, " ")}</Badge>
-          {subVenues.length > 0 && (
-            <Badge variant="default">
-              {subVenues.length} Sub-Venue{subVenues.length === 1 ? "" : "s"}
-            </Badge>
-          )}
+          <Link
+            href={`/hotels?venueId=${survey.id}`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium hover:bg-accent"
+          >
+            <Building2 className="h-3.5 w-3.5 text-primary" />
+            Nearby Hotels ({linkedHotelCount})
+          </Link>
+          <a
+            href={`/api/surveys/${survey.id}/venue-hotels-report?format=pdf`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Report PDF
+          </a>
+          <a
+            href={`/api/surveys/${survey.id}/venue-hotels-report?format=xlsx`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium hover:bg-accent"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
+            Excel
+          </a>
           {canDelete && (
             <Button
               type="button"

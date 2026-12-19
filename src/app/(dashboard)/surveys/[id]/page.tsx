@@ -20,7 +20,7 @@ export default async function SurveyProfilePage({
   const [{ id }, sp] = await Promise.all([params, searchParams]);
 
   try {
-    const [profile, templates, teamMembers, roles, costCategories] = await Promise.all([
+    const [profile, templates, teamMembers, roles, costCategories, linkedHotelCount] = await Promise.all([
       getSurveyProfile(actor, id),
       listChecklistTemplates(actor),
       prisma.user.findMany({
@@ -38,11 +38,15 @@ export default async function SurveyProfilePage({
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
         select: { id: true, code: true, name: true },
       }),
+      prisma.hotel.count({
+        where: { surveyId: id, deletedAt: null },
+      }),
     ]);
 
     return (
       <SurveyProfileTabs
         initialTab={sp.tab}
+        linkedHotelCount={linkedHotelCount}
         canDelete={canActorDeleteSurvey(actor, {
           ownerId: profile.ownerId,
           createdById: profile.createdById,

@@ -2,10 +2,11 @@ import { ConfidentialityLevel, HotelCategory, HotelStatus } from "@prisma/client
 import { z } from "zod";
 
 export const createHotelSchema = z.object({
+  surveyId: z.string().uuid().optional().nullable().or(z.literal("")),
   name: z.string().trim().min(2, "Hotel name is required").max(200),
   category: z.nativeEnum(HotelCategory).default("FOUR_STAR"),
-  area: z.string().trim().min(2, "Area in Kochi is required").max(150),
-  address: z.string().trim().min(2, "Address is required").max(300),
+  area: z.string().trim().max(150).default("Kochi"),
+  address: z.string().trim().min(2, "Address / location is required").max(300),
   distanceToVenueKm: z.coerce.number().min(0).max(500).optional().nullable(),
   totalRooms: z.coerce.number().int().min(0).default(0),
   blockedRooms: z.coerce.number().int().min(0).default(0),
@@ -23,6 +24,23 @@ export const createHotelSchema = z.object({
   status: z.nativeEnum(HotelStatus).default("SHORTLISTED"),
   notes: z.string().trim().max(4000).optional().or(z.literal("")),
   confidentiality: z.nativeEnum(ConfidentialityLevel).default("INTERNAL"),
+});
+
+const hotelAnswerSchema = z.object({
+  value: z.union([z.string().max(4000), z.number()]).optional().nullable(),
+  secondaryValue: z.union([z.string().max(4000), z.number()]).optional().nullable(),
+  comment: z.string().max(3000).optional().nullable(),
+});
+
+export const saveHotelInspectionSchema = z.object({
+  hotelId: z.string().uuid(),
+  surveyId: z.string().uuid().optional().nullable().or(z.literal("")),
+  name: z.string().trim().min(2, "Hotel name is required").max(200),
+  category: z.nativeEnum(HotelCategory),
+  area: z.string().trim().max(150).optional().or(z.literal("")),
+  address: z.string().trim().min(2, "Address / location is required").max(300),
+  status: z.nativeEnum(HotelStatus),
+  inspectionResponses: z.record(z.string().max(100), hotelAnswerSchema).default({}),
 });
 
 export const updateHotelStatusSchema = z.object({

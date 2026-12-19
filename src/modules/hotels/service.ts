@@ -10,9 +10,15 @@ import {
   assertPermission,
   AuthorizationError,
   canAccessConfidentialRecord,
+  hasPermission,
+  hasRole,
 } from "@/lib/authz/permissions";
 import { recordActivityLog } from "@/lib/audit/logger";
 import type { RequestMetadata } from "@/modules/users/service";
+import {
+  computeHotelChecklistSummary,
+  type HotelChecklistResponsesMap,
+} from "@/modules/hotels/hotel-checklist-spec";
 
 export const DEFAULT_EVENT_TARGET_ATTENDEES = 10000;
 export const DEFAULT_STAY_TARGET_ATTENDEES = 1000;
@@ -47,9 +53,11 @@ export async function listAuthorizedHotels(actor: AuthenticatedActor) {
   const [hotels, configs] = await Promise.all([
     prisma.hotel.findMany({
       where: { deletedAt: null },
-      orderBy: [{ status: "asc" }, { blockedRooms: "desc" }, { name: "asc" }],
+      orderBy: [{ updatedAt: "desc" }, { name: "asc" }],
       include: {
+        survey: { select: { id: true, referenceNo: true, title: true } },
         createdBy: { select: { fullName: true } },
+        inspectedBy: { select: { fullName: true } },
       },
     }),
     prisma.systemConfig.findMany({
@@ -138,6 +146,7 @@ export async function listAuthorizedHotels(actor: AuthenticatedActor) {
 export async function createHotel(
   actor: AuthenticatedActor,
   input: {
+    surveyId?: string | null;
     name: string;
     category: HotelCategory;
     area: string;
@@ -162,14 +171,26 @@ export async function createHotel(
   },
   meta: RequestMetadata
 ) {
-  assertPermission(actor, "survey:create");
+  if (
+    !hasPermission(actor, "survey:create") &&
+    !hasPermission(actor, "checklist_response:edit") &&
+    !hasPermission(actor, "survey:edit")
+  ) {
+    throw new AuthorizationError(
+      "You do not have permission to add hotel inspections.",
+      "FORBIDDEN"
+    );
+  }
+
+  const normalizedSurveyId = input.surveyId ? input.surveyId : null;
 
   return prisma.$transaction(async (tx) => {
     const hotel = await tx.hotel.create({
       data: {
+        surveyId: normalizedSurveyId,
         name: input.name,
         category: input.category,
-        area: input.area,
+        area: input.area || "Kochi",
         address: input.address,
         distanceToVenueKm:
           input.distanceToVenueKm != null
@@ -190,6 +211,9 @@ export async function createHotel(
         contactEmail: input.contactEmail || null,
         status: input.status,
         notes: input.notes || null,
+        inspectionResponses: {},
+        inspectedById: actor.userId,
+        inspectedAt: new Date(),
         confidentiality: input.confidentiality,
         createdById: actor.userId,
       },
@@ -205,8 +229,8 @@ export async function createHotel(
         userAgent: meta.userAgent,
         newValue: {
           name: hotel.name,
+          surveyId: hotel.surveyId,
           area: hotel.area,
-          blockedRooms: hotel.blockedRooms,
           status: hotel.status,
         },
       },
@@ -279,6 +303,170 @@ export async function updateHotelBooking(
           status: input.status,
           blockedRooms: input.blockedRooms ?? existing.blockedRooms,
         },
+      },
+      tx
+    );
+  });
+}
+
+export function canActorDeleteHotel(
+  actor: AuthenticatedActor,
+  hotel: { createdById: string }
+): boolean {
+  if (
+    hasPermission(actor, "survey:delete") ||
+    hasRole(actor, "SUPER_ADMIN") ||
+    hasRole(actor, "ADMIN") ||
+    hasRole(actor, "ICC") ||
+    hasRole(actor, "ICCA")
+  ) {
+    return true;
+  }
+  return (
+    hotel.createdById === actor.userId &&
+    (hasPermission(actor, "survey:edit") || hasPermission(actor, "checklist_response:edit"))
+  );
+}
+
+export async function saveHotelInspection(
+  actor: AuthenticatedActor,
+  input: {
+    hotelId: string;
+    surveyId?: string | null;
+    name: string;
+    category: HotelCategory;
+    area?: string;
+    address: string;
+    status: HotelStatus;
+    inspectionResponses: HotelChecklistResponsesMap;
+  },
+  meta: RequestMetadata
+) {
+  if (
+    !hasPermission(actor, "checklist_response:edit") &&
+    !hasPermission(actor, "survey:edit")
+  ) {
+    throw new AuthorizationError(
+      "You do not have permission to edit hotel inspection checklists.",
+      "FORBIDDEN"
+    );
+  }
+
+  const existing = await prisma.hotel.findFirst({
+    where: { id: input.hotelId, deletedAt: null },
+  });
+  if (!existing) {
+    throw new AuthorizationError("Hotel record not found.", "NOT_FOUND");
+  }
+
+  const ok = await canAccessConfidentialRecord({
+    actor,
+    entityType: "HOTEL",
+    entityId: existing.id,
+    confidentiality: existing.confidentiality,
+    ownerOrCreatorIds: [existing.createdById],
+    requiredAction: "edit",
+  });
+  if (!ok) {
+    throw new AuthorizationError("Hotel record not found.", "NOT_FOUND");
+  }
+
+  const summary = computeHotelChecklistSummary(input.inspectionResponses);
+  const normalizedSurveyId = input.surveyId ? input.surveyId : null;
+  const effectiveRate =
+    summary.doubleOfferedInr > 0
+      ? summary.doubleOfferedInr
+      : summary.familyOfferedInr > 0
+        ? summary.familyOfferedInr
+        : summary.suiteOfferedInr;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.hotel.update({
+      where: { id: existing.id },
+      data: {
+        surveyId: normalizedSurveyId,
+        name: input.name,
+        category: input.category,
+        area: input.area?.trim() || existing.area || "Kochi",
+        address: input.address,
+        status: input.status,
+        distanceToVenueKm:
+          summary.distanceKm != null ? new Prisma.Decimal(summary.distanceKm) : null,
+        travelTimeMinutes: summary.travelTimeMinutes,
+        totalRooms:
+          summary.totalRoomsAvailable > 0 ? summary.totalRoomsAvailable : existing.totalRooms,
+        blockedRooms:
+          summary.totalBlockableRooms > 0 ? summary.totalBlockableRooms : existing.blockedRooms,
+        ratePerNight:
+          effectiveRate > 0 ? new Prisma.Decimal(effectiveRate) : existing.ratePerNight,
+        contactPerson: summary.contactPersonName || existing.contactPerson,
+        mealPlan: summary.breakfastIncluded || existing.mealPlan,
+        inspectionResponses: input.inspectionResponses as Prisma.InputJsonValue,
+        inspectedById: actor.userId,
+        inspectedAt: new Date(),
+      },
+    });
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "HOTEL_INSPECTION_SAVED",
+        entityType: "Hotel",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: {
+          hotelName: input.name,
+          surveyId: normalizedSurveyId,
+          totalBlockableRooms: summary.totalBlockableRooms,
+          answeredCount: summary.answeredCount,
+        },
+      },
+      tx
+    );
+  });
+
+  return {
+    id: existing.id,
+    totalBlockableRooms: summary.totalBlockableRooms,
+    answeredCount: summary.answeredCount,
+  };
+}
+
+export async function deleteHotel(
+  actor: AuthenticatedActor,
+  hotelId: string,
+  meta: RequestMetadata
+) {
+  const existing = await prisma.hotel.findFirst({
+    where: { id: hotelId, deletedAt: null },
+  });
+  if (!existing) {
+    throw new AuthorizationError("Hotel record not found.", "NOT_FOUND");
+  }
+
+  if (!canActorDeleteHotel(actor, existing)) {
+    throw new AuthorizationError(
+      "You do not have permission to delete this hotel record.",
+      "FORBIDDEN"
+    );
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.hotel.update({
+      where: { id: existing.id },
+      data: { deletedAt: new Date() },
+    });
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "HOTEL_DELETED",
+        entityType: "Hotel",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: { hotelName: existing.name, surveyId: existing.surveyId },
       },
       tx
     );

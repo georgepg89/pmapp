@@ -1,43 +1,62 @@
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/authz/permissions";
-import { listAuthorizedHotels } from "@/modules/hotels/service";
+import { canActorDeleteHotel, listAuthorizedHotels } from "@/modules/hotels/service";
+import type { HotelChecklistResponsesMap } from "@/modules/hotels/hotel-checklist-spec";
+import { listSurveys } from "@/modules/surveys/service";
 import { HotelsWorkspaceClient } from "./hotels-client";
 
-export default async function HotelsPage() {
+export default async function HotelsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ venueId?: string }>;
+}) {
   const actor = await requireSession();
   if (!hasPermission(actor, "survey:view")) {
     redirect("/");
   }
 
-  const { hotels, summary } = await listAuthorizedHotels(actor);
+  const sp = await searchParams;
+
+  const [{ hotels }, venues] = await Promise.all([
+    listAuthorizedHotels(actor),
+    listSurveys(actor),
+  ]);
+
+  const canInspect =
+    hasPermission(actor, "checklist_response:edit") ||
+    hasPermission(actor, "survey:edit") ||
+    hasPermission(actor, "survey:create");
 
   return (
     <HotelsWorkspaceClient
-      canCreate={hasPermission(actor, "survey:create")}
-      canEdit={hasPermission(actor, "survey:edit")}
-      summary={summary}
+      initialVenueId={sp.venueId ?? "ALL"}
+      canCreate={canInspect}
+      canEdit={canInspect}
+      venues={venues.map((v) => ({
+        id: v.id,
+        referenceNo: v.referenceNo,
+        title: v.title,
+        locationName: v.locationName,
+      }))}
       hotels={hotels.map((h) => ({
         id: h.id,
+        surveyId: h.surveyId,
+        venueLabel: h.survey ? `${h.survey.referenceNo} — ${h.survey.title}` : null,
         name: h.name,
         category: h.category,
         area: h.area,
         address: h.address,
         distanceToVenueKm: h.distanceToVenueKm ? h.distanceToVenueKm.toString() : null,
+        travelTimeMinutes: h.travelTimeMinutes,
         totalRooms: h.totalRooms,
         blockedRooms: h.blockedRooms,
-        guestsPerRoom: h.guestsPerRoom,
-        bedCapacity: h.bedCapacity,
-        nights: h.nights,
         ratePerNight: h.ratePerNight.toFixed(2),
-        gstPercent: h.gstPercent.toFixed(2),
-        currency: h.currency,
-        mealPlan: h.mealPlan,
-        totalWithGst: h.totalWithGst.toFixed(2),
-        contactPerson: h.contactPerson,
-        contactPhone: h.contactPhone,
         status: h.status,
-        notes: h.notes,
+        inspectionResponses:
+          (h.inspectionResponses as HotelChecklistResponsesMap | null) ?? {},
+        inspectedByName: h.inspectedBy?.fullName ?? null,
+        canDelete: canActorDeleteHotel(actor, { createdById: h.createdById }),
       }))}
     />
   );
