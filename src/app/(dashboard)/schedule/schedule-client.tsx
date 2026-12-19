@@ -287,10 +287,10 @@ export function ScheduleClient({
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
             <CalendarDays className="h-6 w-6 text-primary" />
-            Work Schedule &amp; Appointments
+            Business Activities &amp; Work Schedule
           </h1>
           <p className="text-sm text-muted-foreground">
-            Plan upcoming appointments, venue/hotel visits, joint calls, and team schedules so everyone stays coordinated (all times in IST).
+            Plan upcoming business appointments, venue/hotel visits, joint calls, and coming days work schedules so the whole team stays aligned (all times in IST).
           </p>
         </div>
         <Button onClick={() => setShowCreate((v) => !v)}>
