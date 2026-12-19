@@ -32,44 +32,6 @@ const ACTIVITY_STATUSES = [
   "CANCELLED",
 ] as const;
 
-const KOCHI_PRESETS = [
-  {
-    label: "Fort Kochi Heritage Tour",
-    type: "TOURIST_ATTRACTION",
-    location: "Fort Kochi & Chinese Fishing Nets",
-    description: "Guided heritage walk covering Chinese Fishing Nets, St. Francis Church & Mattancherry",
-    capacity: "200",
-  },
-  {
-    label: "Backwater Houseboat Cruise",
-    type: "EXCURSION",
-    location: "Alleppey / Kumarakom / Kochi Backwaters",
-    description: "Curated group backwater cruise experience with Kerala lunch",
-    capacity: "300",
-  },
-  {
-    label: "Kathakali & Cultural Evening",
-    type: "CULTURAL_PROGRAM",
-    location: "Main Venue / Kerala Folklore Theatre",
-    description: "Traditional Kathakali, Mohiniyattam, and Chenda Melam cultural showcase",
-    capacity: "1000",
-  },
-  {
-    label: "Athirappilly Waterfalls Trip",
-    type: "EXCURSION",
-    location: "Athirappilly, Thrissur (70 km from Kochi)",
-    description: "Half-day guided sightseeing excursion with AC Volvo coaches",
-    capacity: "150",
-  },
-  {
-    label: "Hotel ↔ Venue Shuttle Loop",
-    type: "TRANSPORT_SHUTTLE",
-    location: "Partner Hotels to Main Event Venue",
-    description: "Dedicated fleet of AC buses shuttling attendees between partner hotels and main venue",
-    capacity: "2000",
-  },
-] as const;
-
 interface ActivityRow {
   id: string;
   title: string;
@@ -134,15 +96,6 @@ export function ActivitiesWorkspaceClient({
   const filtered = activities.filter(
     (a) => typeFilter === "ALL" || a.activityType === typeFilter
   );
-
-  function applyPreset(preset: (typeof KOCHI_PRESETS)[number]) {
-    setTitle(preset.label);
-    setActivityType(preset.type);
-    setLocation(preset.location);
-    setDescription(preset.description);
-    setCapacity(preset.capacity);
-    setShowCreate(true);
-  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -239,23 +192,6 @@ export function ActivitiesWorkspaceClient({
           </CardHeader>
         </Card>
       </div>
-
-      {/* Quick Kochi Presets */}
-      {canCreate && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-muted-foreground">Kochi Quick Presets:</span>
-          {KOCHI_PRESETS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              onClick={() => applyPreset(p)}
-              className="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium hover:bg-primary hover:text-primary-foreground transition-colors"
-            >
-              + {p.label}
-            </button>
-          ))}
-        </div>
-      )}
 
       {feedback && (
         <div
