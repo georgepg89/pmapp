@@ -257,6 +257,8 @@ model User {
   notificationPreference      NotificationPreference?
   notificationDeliveries      NotificationDeliveryLog[]
   pushSubscriptions           PushSubscription[]
+  scheduleEntriesCreated      TeamScheduleEntry[]        @relation("ScheduleCreator")
+  scheduleParticipations      ScheduleParticipant[]      @relation("ScheduleParticipantUser")
   activityLogs                ActivityLog[]
   weeklyReportsGenerated      WeeklyReport[]
   reportExportsRequested      ReportGenerationHistory[]
@@ -463,6 +465,7 @@ model Survey {
   milestones         ProjectMilestone[]
   tasks              Task[]
   hotels             Hotel[]
+  scheduleEntries    TeamScheduleEntry[]
 
   @@index([status, priority, deletedAt])
   @@index([ownerId, deletedAt])
@@ -1149,4 +1152,60 @@ model EventActivity {
 
   @@index([status, activityType, deletedAt])
   @@index([scheduledDate])
+}
+
+// ============================================================================
+// TEAM WORK SCHEDULE, APPOINTMENTS & JOINT CALL INVITATIONS
+// ============================================================================
+
+enum ScheduleEntryType {
+  APPOINTMENT
+  SITE_VISIT
+  HOTEL_VISIT
+  CALL_MEETING
+  WORK_SCHEDULE
+}
+
+enum InviteResponseStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+model TeamScheduleEntry {
+  id          String            @id @default(uuid()) @db.Uuid
+  title       String            @db.VarChar(200)
+  entryType   ScheduleEntryType @default(APPOINTMENT)
+  location    String            @db.VarChar(250)
+  startAt     DateTime
+  endAt       DateTime?
+  notes       String?           @db.Text
+  surveyId    String?           @db.Uuid
+  createdById String            @db.Uuid
+  deletedAt   DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  survey       Survey?               @relation(fields: [surveyId], references: [id], onDelete: SetNull)
+  createdBy    User                  @relation("ScheduleCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  participants ScheduleParticipant[]
+
+  @@index([startAt, deletedAt])
+  @@index([createdById, deletedAt])
+}
+
+model ScheduleParticipant {
+  id             String               @id @default(uuid()) @db.Uuid
+  scheduleId     String               @db.Uuid
+  userId         String               @db.Uuid
+  responseStatus InviteResponseStatus @default(PENDING)
+  responseNote   String?              @db.VarChar(300)
+  respondedAt    DateTime?
+  createdAt      DateTime             @default(now())
+
+  schedule TeamScheduleEntry @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  user     User              @relation("ScheduleParticipantUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, userId])
+  @@index([userId, responseStatus])
 }

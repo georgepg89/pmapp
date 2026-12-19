@@ -110,6 +110,7 @@ const PRIMARY_NAV: NavItem[] = [
   { label: "Negotiations", href: "/negotiations", icon: Handshake, requiredPermission: "negotiation:view" },
   { label: "My Tasks", href: "/my-tasks", icon: UserCheck, requiredPermission: "task:view" },
   { label: "All Tasks", href: "/tasks", icon: CheckSquare, requiredPermission: "task:view" },
+  { label: "Work Schedule", href: "/schedule", icon: CalendarClock },
   { label: "Timeline", href: "/timeline", icon: CalendarClock, requiredPermission: "survey:view" },
   { label: "Team Activity", href: "/activity", icon: Activity, requiredPermission: "survey:view" },
   { label: "Reports", href: "/reports", icon: FileBarChart2, requiredPermission: "report:view" },

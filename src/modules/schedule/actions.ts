@@ -1,0 +1,78 @@
+"use server";
+
+import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireSession } from "@/lib/auth/session";
+import {
+  ActionResult,
+  actionSuccess,
+  mapErrorToActionResult,
+} from "@/lib/actions/result";
+import {
+  createScheduleEntrySchema,
+  respondScheduleInviteSchema,
+} from "@/modules/schedule/schemas";
+import {
+  createScheduleEntry,
+  deleteScheduleEntry,
+  respondToScheduleInvite,
+} from "@/modules/schedule/service";
+
+async function getMeta() {
+  const hdrs = await headers();
+  const forwarded = hdrs.get("x-forwarded-for");
+  return {
+    ipAddress: forwarded ? forwarded.split(",")[0]?.trim() : hdrs.get("x-real-ip"),
+    userAgent: hdrs.get("user-agent"),
+  };
+}
+
+export async function createScheduleEntryAction(
+  raw: unknown
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = createScheduleEntrySchema.parse(raw);
+    const created = await createScheduleEntry(actor, parsed, await getMeta());
+    revalidatePath("/schedule");
+    revalidatePath("/notifications");
+    revalidatePath("/activity");
+    revalidatePath("/");
+    return actionSuccess({ id: created.id });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function respondScheduleInviteAction(
+  raw: unknown
+): Promise<ActionResult<{ updated: true }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = respondScheduleInviteSchema.parse(raw);
+    await respondToScheduleInvite(actor, parsed, await getMeta());
+    revalidatePath("/schedule");
+    revalidatePath("/notifications");
+    revalidatePath("/activity");
+    return actionSuccess({ updated: true });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function deleteScheduleEntryAction(
+  scheduleId: string
+): Promise<ActionResult<{ deleted: true }>> {
+  try {
+    const actor = await requireSession();
+    const id = z.string().uuid().parse(scheduleId);
+    await deleteScheduleEntry(actor, id, await getMeta());
+    revalidatePath("/schedule");
+    revalidatePath("/notifications");
+    revalidatePath("/activity");
+    return actionSuccess({ deleted: true });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}

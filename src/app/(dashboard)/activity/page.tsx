@@ -42,6 +42,10 @@ const OPERATIONAL_ACTIONS: Record<
   NEGOTIATION_ENTRY_CREATED: { label: "Logged Negotiation Update", category: "OTHER" },
   MILESTONE_CREATED: { label: "Added Timeline Milestone", category: "OTHER" },
   MILESTONE_UPDATED: { label: "Updated Timeline Milestone", category: "OTHER" },
+  SCHEDULE_CREATED: { label: "Added Work Schedule / Appointment", category: "OTHER" },
+  SCHEDULE_INVITE_ACCEPTED: { label: "Accepted Appointment / Joint Call", category: "OTHER" },
+  SCHEDULE_INVITE_DECLINED: { label: "Declined Appointment / Joint Call", category: "OTHER" },
+  SCHEDULE_DELETED: { label: "Removed Schedule Entry", category: "OTHER" },
 };
 
 function describeMetadata(action: string, metaRaw: unknown): string {
@@ -125,6 +129,8 @@ export default async function TeamActivityPage() {
       href = "/hotels";
     } else if (log.entityType === "Task" && log.action !== "TASK_DELETED" && log.entityId) {
       href = `/tasks/${log.entityId}`;
+    } else if (log.entityType === "TeamScheduleEntry" && log.action !== "SCHEDULE_DELETED") {
+      href = "/schedule";
     }
 
     return {
