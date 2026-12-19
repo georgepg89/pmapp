@@ -29,6 +29,16 @@ export const createHotelSchema = z.object({
 const hotelAnswerSchema = z.object({
   value: z.union([z.string().max(4000), z.number()]).optional().nullable(),
   secondaryValue: z.union([z.string().max(4000), z.number()]).optional().nullable(),
+  ranges: z
+    .array(
+      z.object({
+        from: z.string().trim().max(40).default(""),
+        to: z.string().trim().max(40).default(""),
+      })
+    )
+    .max(20)
+    .optional()
+    .nullable(),
   comment: z.string().max(3000).optional().nullable(),
 });
 

@@ -29,6 +29,7 @@ export function formatHotelTypeLabel(category: string): string {
 export interface HotelAnswerEntry {
   value?: string | number | null;
   secondaryValue?: string | number | null; // e.g. Offered Price (₹) paired with Online Price (₹), or Available To Date paired with From Date
+  ranges?: Array<{ from: string; to: string }> | null;
   comment?: string | null;
 }
 
@@ -490,8 +491,11 @@ export function computeHotelChecklistSummary(
         entry?.secondaryValue !== undefined &&
         entry?.secondaryValue !== null &&
         String(entry.secondaryValue).trim() !== "";
+      const hasRanges = Boolean(
+        entry?.ranges && entry.ranges.some((r) => r.from.trim() !== "" || r.to.trim() !== "")
+      );
       const hasComment = Boolean(entry?.comment && entry.comment.trim() !== "");
-      if (hasPrimary || hasSecondary || hasComment) {
+      if (hasPrimary || hasSecondary || hasRanges || hasComment) {
         answeredCount += 1;
       }
     }
@@ -528,13 +532,23 @@ export function computeHotelChecklistSummary(
       suiteBlockable * suiteOfferedInr
   );
 
+  const stayRanges = safe.availableStayDates?.ranges?.filter(
+    (r) => r.from.trim() !== "" || r.to.trim() !== ""
+  );
   const stayFrom = String(safe.availableStayDates?.value ?? "").trim();
   const stayTo = String(safe.availableStayDates?.secondaryValue ?? "").trim();
   const stayNote = String(safe.availableStayDates?.comment ?? "").trim();
-  const availableStayLabel =
-    stayFrom && stayTo
-      ? `${stayFrom} to ${stayTo}${stayNote ? ` (${stayNote})` : ""}`
-      : stayFrom || stayNote || "—";
+  const rangesText =
+    stayRanges && stayRanges.length > 0
+      ? stayRanges
+          .map((r) => (r.from && r.to ? `${r.from} to ${r.to}` : r.from || r.to))
+          .join("; ")
+      : stayFrom && stayTo
+        ? `${stayFrom} to ${stayTo}`
+        : stayFrom;
+  const availableStayLabel = rangesText
+    ? `${rangesText}${stayNote ? ` (${stayNote})` : ""}`
+    : stayNote || "—";
 
   return {
     answeredCount,

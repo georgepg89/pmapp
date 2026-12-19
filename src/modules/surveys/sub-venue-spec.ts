@@ -6,10 +6,16 @@ export const SUB_VENUE_TYPE_LABELS: Record<SubVenueTypeCode, string> = {
   OUTDOOR: "Outdoor Ground / Open Area",
 };
 
+export interface DateRangeEntry {
+  from: string;
+  to: string;
+}
+
 export interface VenueGeneralDetails {
   inspectionDateTime?: string;
   availableDateFrom?: string;
   availableDateTo?: string;
+  availableDateRanges?: DateRangeEntry[];
   contactPersonName?: string;
   contactPersonComments?: string;
   teamResponsiveness?: string;

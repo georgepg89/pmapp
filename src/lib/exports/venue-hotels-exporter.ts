@@ -65,6 +65,19 @@ export interface VenueHotelsReportData {
   }>;
 }
 
+function formatVenueAvailableDates(details: VenueGeneralDetails): string {
+  const ranges = details.availableDateRanges?.filter(
+    (r) => r.from.trim() !== "" || r.to.trim() !== ""
+  );
+  const rangesText =
+    ranges && ranges.length > 0
+      ? ranges.map((r) => (r.from && r.to ? `${r.from} to ${r.to}` : r.from || r.to)).join("; ")
+      : details.availableDateFrom && details.availableDateTo
+        ? `${details.availableDateFrom} to ${details.availableDateTo}`
+        : details.availableDateFrom || "";
+  return [rangesText, details.availableDates || ""].filter(Boolean).join(" • ") || "—";
+}
+
 function pdfInr(amount: number): string {
   return `Rs. ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(
     Math.round(amount || 0)
@@ -102,14 +115,7 @@ export async function renderVenueHotelsReportXlsx(
   ]);
   wsVenue.addRow([
     "Available Event Dates",
-    [
-      data.venue.visitDetails.availableDateFrom && data.venue.visitDetails.availableDateTo
-        ? `${data.venue.visitDetails.availableDateFrom} to ${data.venue.visitDetails.availableDateTo}`
-        : "",
-      data.venue.visitDetails.availableDates || "",
-    ]
-      .filter(Boolean)
-      .join(" • ") || "—",
+    formatVenueAvailableDates(data.venue.visitDetails),
     "Decision-Maker",
     data.venue.visitDetails.decisionMakerStatus || "—",
   ]);
@@ -396,7 +402,7 @@ export async function renderVenueHotelsReportPdf(
         ? React.createElement(
             Text,
             { style: { marginBottom: 4, fontSize: 8.5 } },
-            `Venue Contact: ${data.venue.visitDetails.contactPersonName} • Decision-Maker: ${data.venue.visitDetails.decisionMakerStatus || "—"} • Available Dates: ${data.venue.visitDetails.availableDateFrom && data.venue.visitDetails.availableDateTo ? `${data.venue.visitDetails.availableDateFrom} to ${data.venue.visitDetails.availableDateTo}` : data.venue.visitDetails.availableDates || "—"}`
+            `Venue Contact: ${data.venue.visitDetails.contactPersonName} • Decision-Maker: ${data.venue.visitDetails.decisionMakerStatus || "—"} • Available Dates: ${formatVenueAvailableDates(data.venue.visitDetails)}`
           )
         : null,
 

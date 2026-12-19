@@ -99,6 +99,8 @@ export function SurveySubVenueInspectionTab({
       inspectionDetails.teamResponsiveness ||
       inspectionDetails.decisionMakerStatus ||
       inspectionDetails.availableDateFrom ||
+      (inspectionDetails.availableDateRanges &&
+        inspectionDetails.availableDateRanges.some((r) => r.from || r.to)) ||
       inspectionDetails.availableDates ||
       inspectionDetails.generalVenueComments
   );
@@ -108,20 +110,33 @@ export function SurveySubVenueInspectionTab({
   const [showGeneralDetails, setShowGeneralDetails] = React.useState(
     !initiallyHasGeneralSaved
   );
-  const [generalForm, setGeneralForm] = React.useState<VenueGeneralDetails>({
-    inspectionDateTime:
-      inspectionDetails.inspectionDateTime || getNowIstDateTimeLocal(),
-    availableDateFrom: inspectionDetails.availableDateFrom ?? "",
-    availableDateTo: inspectionDetails.availableDateTo ?? "",
-    contactPersonName: inspectionDetails.contactPersonName ?? "",
-    contactPersonComments: inspectionDetails.contactPersonComments ?? "",
-    teamResponsiveness: inspectionDetails.teamResponsiveness ?? "",
-    teamResponsivenessComments: inspectionDetails.teamResponsivenessComments ?? "",
-    decisionMakerStatus: inspectionDetails.decisionMakerStatus ?? "",
-    decisionMakerComments: inspectionDetails.decisionMakerComments ?? "",
-    availableDates: inspectionDetails.availableDates ?? "",
-    availableDatesComments: inspectionDetails.availableDatesComments ?? "",
-    generalVenueComments: inspectionDetails.generalVenueComments ?? "",
+  const [generalForm, setGeneralForm] = React.useState<VenueGeneralDetails>(() => {
+    const initialRanges =
+      inspectionDetails.availableDateRanges &&
+      inspectionDetails.availableDateRanges.length > 0
+        ? inspectionDetails.availableDateRanges
+        : [
+            {
+              from: inspectionDetails.availableDateFrom ?? "",
+              to: inspectionDetails.availableDateTo ?? "",
+            },
+          ];
+    return {
+      inspectionDateTime:
+        inspectionDetails.inspectionDateTime || getNowIstDateTimeLocal(),
+      availableDateFrom: initialRanges[0]?.from ?? "",
+      availableDateTo: initialRanges[0]?.to ?? "",
+      availableDateRanges: initialRanges,
+      contactPersonName: inspectionDetails.contactPersonName ?? "",
+      contactPersonComments: inspectionDetails.contactPersonComments ?? "",
+      teamResponsiveness: inspectionDetails.teamResponsiveness ?? "",
+      teamResponsivenessComments: inspectionDetails.teamResponsivenessComments ?? "",
+      decisionMakerStatus: inspectionDetails.decisionMakerStatus ?? "",
+      decisionMakerComments: inspectionDetails.decisionMakerComments ?? "",
+      availableDates: inspectionDetails.availableDates ?? "",
+      availableDatesComments: inspectionDetails.availableDatesComments ?? "",
+      generalVenueComments: inspectionDetails.generalVenueComments ?? "",
+    };
   });
   const [savingGeneral, setSavingGeneral] = React.useState(false);
 
@@ -464,34 +479,95 @@ export function SurveySubVenueInspectionTab({
                   )}
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <label className="inline-flex items-center gap-1.5 text-xs font-medium">
                   <Calendar className="h-3.5 w-3.5 text-primary" />
-                  Available Dates for Proposed Event (Calendar Range &amp; Notes)
+                  Available Dates for Proposed Event (Multiple Ranges Allowed)
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <Input
-                    type="date"
-                    disabled={!canEdit}
-                    aria-label="Available from date"
-                    value={generalForm.availableDateFrom ?? ""}
-                    onChange={(e) =>
-                      setGeneralForm((p) => ({ ...p, availableDateFrom: e.target.value }))
-                    }
-                  />
-                  <Input
-                    type="date"
-                    disabled={!canEdit}
-                    aria-label="Available to date"
-                    value={generalForm.availableDateTo ?? ""}
-                    onChange={(e) =>
-                      setGeneralForm((p) => ({ ...p, availableDateTo: e.target.value }))
-                    }
-                  />
+                <div className="space-y-1.5">
+                  {(generalForm.availableDateRanges ?? [{ from: "", to: "" }]).map(
+                    (range, idx, arr) => (
+                      <div key={`venue-range-${idx}`} className="flex items-center gap-1.5">
+                        <div className="grid flex-1 grid-cols-2 gap-1.5">
+                          <Input
+                            type="date"
+                            disabled={!canEdit}
+                            aria-label={`Available from date ${idx + 1}`}
+                            value={range.from}
+                            onChange={(e) => {
+                              const next = arr.map((r, i) =>
+                                i === idx ? { ...r, from: e.target.value } : r
+                              );
+                              setGeneralForm((p) => ({
+                                ...p,
+                                availableDateRanges: next,
+                                availableDateFrom: next[0]?.from ?? "",
+                                availableDateTo: next[0]?.to ?? "",
+                              }));
+                            }}
+                          />
+                          <Input
+                            type="date"
+                            disabled={!canEdit}
+                            aria-label={`Available to date ${idx + 1}`}
+                            value={range.to}
+                            onChange={(e) => {
+                              const next = arr.map((r, i) =>
+                                i === idx ? { ...r, to: e.target.value } : r
+                              );
+                              setGeneralForm((p) => ({
+                                ...p,
+                                availableDateRanges: next,
+                                availableDateFrom: next[0]?.from ?? "",
+                                availableDateTo: next[0]?.to ?? "",
+                              }));
+                            }}
+                          />
+                        </div>
+                        {canEdit && arr.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = arr.filter((_, i) => i !== idx);
+                              setGeneralForm((p) => ({
+                                ...p,
+                                availableDateRanges: next,
+                                availableDateFrom: next[0]?.from ?? "",
+                                availableDateTo: next[0]?.to ?? "",
+                              }));
+                            }}
+                            className="rounded p-1.5 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                            title="Remove date range"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    )
+                  )}
                 </div>
+                {canEdit && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGeneralForm((p) => ({
+                          ...p,
+                          availableDateRanges: [
+                            ...(p.availableDateRanges ?? [{ from: "", to: "" }]),
+                            { from: "", to: "" },
+                          ],
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/5 px-2.5 py-1 text-[11px] font-medium text-primary hover:bg-primary/10"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add Date Range
+                    </button>
+                  </div>
+                )}
                 <Input
                   disabled={!canEdit}
-                  placeholder="Optional extra date windows (e.g. Also free 21–23 Feb 2027)"
+                  placeholder="Optional notes on available dates..."
                   value={generalForm.availableDates ?? ""}
                   onChange={(e) =>
                     setGeneralForm((p) => ({ ...p, availableDates: e.target.value }))

@@ -288,6 +288,7 @@ export function HotelsWorkspaceClient({
     patch: {
       value?: string | number | null;
       secondaryValue?: string | number | null;
+      ranges?: Array<{ from: string; to: string }> | null;
       comment?: string | null;
     }
   ) {
@@ -934,6 +935,7 @@ function HotelQuestionField({
     | {
         value?: string | number | null;
         secondaryValue?: string | number | null;
+        ranges?: Array<{ from: string; to: string }> | null;
         comment?: string | null;
       }
     | undefined;
@@ -941,6 +943,7 @@ function HotelQuestionField({
   onChange: (patch: {
     value?: string | number | null;
     secondaryValue?: string | number | null;
+    ranges?: Array<{ from: string; to: string }> | null;
     comment?: string | null;
   }) => void;
 }) {
@@ -949,9 +952,15 @@ function HotelQuestionField({
   const commentVal = entry?.comment ?? "";
   const [showComment, setShowComment] = React.useState(Boolean(commentVal));
 
+  const dateRanges = React.useMemo(() => {
+    if (entry?.ranges && entry.ranges.length > 0) return entry.ranges;
+    return [{ from: String(rawVal || ""), to: String(secVal || "") }];
+  }, [entry?.ranges, rawVal, secVal]);
+
   const isFilled =
     String(rawVal).trim() !== "" ||
     String(secVal).trim() !== "" ||
+    Boolean(entry?.ranges && entry.ranges.some((r) => r.from || r.to)) ||
     Boolean(commentVal.trim());
 
   const selectedMulti = React.useMemo(
@@ -1005,29 +1014,92 @@ function HotelQuestionField({
           )}
 
           {question.inputType === "daterange" && (
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-0.5">
-                <div className="text-[11px] text-muted-foreground">
-                  {question.primaryLabel ?? "From"}
+            <div className="space-y-2">
+              {dateRanges.map((range, idx) => (
+                <div key={`${question.key}-range-${idx}`} className="flex items-end gap-1.5">
+                  <div className="grid flex-1 grid-cols-2 gap-2">
+                    <div className="space-y-0.5">
+                      {idx === 0 && (
+                        <div className="text-[11px] text-muted-foreground">
+                          {question.primaryLabel ?? "From"}
+                        </div>
+                      )}
+                      <Input
+                        type="date"
+                        disabled={!canEdit}
+                        value={range.from}
+                        onChange={(e) => {
+                          const next = dateRanges.map((r, i) =>
+                            i === idx ? { ...r, from: e.target.value } : r
+                          );
+                          onChange({
+                            ranges: next,
+                            value: next[0]?.from ?? "",
+                            secondaryValue: next[0]?.to ?? "",
+                          });
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-0.5">
+                      {idx === 0 && (
+                        <div className="text-[11px] text-muted-foreground">
+                          {question.secondaryLabel ?? "To"}
+                        </div>
+                      )}
+                      <Input
+                        type="date"
+                        disabled={!canEdit}
+                        value={range.to}
+                        onChange={(e) => {
+                          const next = dateRanges.map((r, i) =>
+                            i === idx ? { ...r, to: e.target.value } : r
+                          );
+                          onChange({
+                            ranges: next,
+                            value: next[0]?.from ?? "",
+                            secondaryValue: next[0]?.to ?? "",
+                          });
+                        }}
+                      />
+                    </div>
+                  </div>
+                  {canEdit && dateRanges.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = dateRanges.filter((_, i) => i !== idx);
+                        onChange({
+                          ranges: next,
+                          value: next[0]?.from ?? "",
+                          secondaryValue: next[0]?.to ?? "",
+                        });
+                      }}
+                      className="mb-1 rounded p-1.5 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                      title="Remove date range"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
-                <Input
-                  type="date"
-                  disabled={!canEdit}
-                  value={String(rawVal)}
-                  onChange={(e) => onChange({ value: e.target.value })}
-                />
-              </div>
-              <div className="space-y-0.5">
-                <div className="text-[11px] text-muted-foreground">
-                  {question.secondaryLabel ?? "To"}
+              ))}
+              {canEdit && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = [...dateRanges, { from: "", to: "" }];
+                      onChange({
+                        ranges: next,
+                        value: next[0]?.from ?? "",
+                        secondaryValue: next[0]?.to ?? "",
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/5 px-2.5 py-1 text-[11px] font-medium text-primary hover:bg-primary/10"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Date Range
+                  </button>
                 </div>
-                <Input
-                  type="date"
-                  disabled={!canEdit}
-                  value={String(secVal)}
-                  onChange={(e) => onChange({ secondaryValue: e.target.value })}
-                />
-              </div>
+              )}
             </div>
           )}
 
