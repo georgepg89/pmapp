@@ -125,6 +125,10 @@ export async function renderVenueHotelsReportXlsx(
   wsVenue.getRow(7).font = { bold: true, size: 11 };
   wsVenue.addRow(["Selected Sub-Venues", data.combined.selectedNames.join(", ") || "None"]);
   wsVenue.addRow(["Combined Seating Capacity", data.combined.totalSeatingCapacity]);
+  wsVenue.addRow([
+    "80% Mandatory Planning Capacity",
+    Math.floor(data.combined.totalSeatingCapacity * 0.8),
+  ]);
   wsVenue.addRow(["Combined Usable Area (sq. ft.)", data.combined.totalUsableAreaSqFt]);
   wsVenue.addRow(["Combined Car Parking", data.combined.totalParkingCars]);
   wsVenue.addRow(["Additional Chairs to Hire", data.combined.totalAdditionalChairs]);
@@ -374,7 +378,7 @@ export async function renderVenueHotelsReportPdf(
           React.createElement(
             Text,
             { style: pdfStyles.kpiVal },
-            `${data.combined.totalSeatingCapacity.toLocaleString()} pax`
+            `${data.combined.totalSeatingCapacity.toLocaleString()} pax (80%: ${Math.floor(data.combined.totalSeatingCapacity * 0.8).toLocaleString()})`
           ),
           React.createElement(
             Text,

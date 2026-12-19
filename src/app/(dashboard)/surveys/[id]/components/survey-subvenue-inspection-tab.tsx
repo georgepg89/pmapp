@@ -713,7 +713,13 @@ export function SurveySubVenueInspectionTab({
                 <div className="mt-1 text-2xl font-bold text-slate-900">
                   {combinedSummary.totalSeatingCapacity.toLocaleString()} pax
                 </div>
-                <div className="mt-1 text-[11px] text-muted-foreground">
+                <div className="mt-1 text-[11px] font-medium text-blue-700">
+                  80% Planning Capacity:{" "}
+                  <strong>
+                    {Math.floor(combinedSummary.totalSeatingCapacity * 0.8).toLocaleString()} pax
+                  </strong>
+                </div>
+                <div className="text-[11px] text-muted-foreground">
                   Extra Chairs to Hire:{" "}
                   <strong>{combinedSummary.totalAdditionalChairs.toLocaleString()}</strong>
                 </div>
