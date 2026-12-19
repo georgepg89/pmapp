@@ -136,6 +136,7 @@ const ASSISTANT_PERMISSIONS = [
   "negotiation:reply",
   "task:view",
   "task:create",
+  "task:assign",
   "task:update_progress",
   "attachment:upload",
   "attachment:download",
