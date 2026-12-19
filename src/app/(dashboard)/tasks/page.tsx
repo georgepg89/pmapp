@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
-import { hasPermission, hasRole } from "@/lib/authz/permissions";
+import { hasPermission } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
 import { listSurveys } from "@/modules/surveys/service";
 import { canActorDeleteTask, listAuthorizedTasks } from "@/modules/tasks/service";
@@ -29,13 +29,7 @@ export default async function TasksPage({
     }),
   ]);
 
-  const isGlobalManager =
-    hasRole(actor, "SUPER_ADMIN") ||
-    hasRole(actor, "ADMIN") ||
-    hasRole(actor, "ICC") ||
-    hasRole(actor, "ICCA");
-
-  let initialView: TaskViewTab = isGlobalManager ? "all" : "mine";
+  let initialView: TaskViewTab = "all";
   if (requestedView === "mine" || requestedView === "created" || requestedView === "all") {
     initialView = requestedView;
   }
