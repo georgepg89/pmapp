@@ -5,12 +5,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   BellRing,
+  Briefcase,
+  Building2,
   CalendarDays,
   Check,
   Clock,
   MapPin,
   MessageSquare,
   Pencil,
+  PhoneCall,
   Plus,
   Send,
   Trash2,
@@ -71,6 +74,81 @@ const ENTRY_TYPE_LABELS: Record<ScheduleEntryItem["entryType"], string> = {
   WORK_SCHEDULE: "Work Plan / Schedule",
 };
 
+const ENTRY_TYPE_STYLES: Record<
+  ScheduleEntryItem["entryType"],
+  {
+    borderClass: string;
+    timeBgClass: string;
+    timeTextClass: string;
+    pillClass: string;
+    dotClass: string;
+    Icon: React.ComponentType<{ className?: string }>;
+  }
+> = {
+  SITE_VISIT: {
+    borderClass: "border-l-4 border-l-blue-600",
+    timeBgClass: "bg-blue-50/90 border-blue-200/80",
+    timeTextClass: "text-blue-900",
+    pillClass: "bg-blue-600 text-white",
+    dotClass: "bg-blue-600",
+    Icon: MapPin,
+  },
+  HOTEL_VISIT: {
+    borderClass: "border-l-4 border-l-emerald-600",
+    timeBgClass: "bg-emerald-50/90 border-emerald-200/80",
+    timeTextClass: "text-emerald-900",
+    pillClass: "bg-emerald-600 text-white",
+    dotClass: "bg-emerald-600",
+    Icon: Building2,
+  },
+  CALL_MEETING: {
+    borderClass: "border-l-4 border-l-amber-500",
+    timeBgClass: "bg-amber-50/90 border-amber-200/80",
+    timeTextClass: "text-amber-950",
+    pillClass: "bg-amber-500 text-white",
+    dotClass: "bg-amber-500",
+    Icon: PhoneCall,
+  },
+  APPOINTMENT: {
+    borderClass: "border-l-4 border-l-violet-600",
+    timeBgClass: "bg-violet-50/90 border-violet-200/80",
+    timeTextClass: "text-violet-900",
+    pillClass: "bg-violet-600 text-white",
+    dotClass: "bg-violet-600",
+    Icon: CalendarDays,
+  },
+  WORK_SCHEDULE: {
+    borderClass: "border-l-4 border-l-slate-500",
+    timeBgClass: "bg-slate-100/90 border-slate-200/80",
+    timeTextClass: "text-slate-900",
+    pillClass: "bg-slate-600 text-white",
+    dotClass: "bg-slate-500",
+    Icon: Briefcase,
+  },
+};
+
+function formatTimeOnlyIST(iso: string): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  })
+    .format(new Date(iso))
+    .toUpperCase();
+}
+
+function formatDurationLabel(startIso: string, endIso: string | null): string | null {
+  if (!endIso) return null;
+  const diffMin = Math.round((new Date(endIso).getTime() - new Date(startIso).getTime()) / 60000);
+  if (diffMin <= 0) return null;
+  const hrs = Math.floor(diffMin / 60);
+  const mins = diffMin % 60;
+  if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
+  if (hrs > 0) return `${hrs} ${hrs === 1 ? "hr" : "hrs"}`;
+  return `${mins} min`;
+}
+
 function getIstDateKey(iso: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -130,6 +208,9 @@ export function ScheduleClient({
   const router = useRouter();
   const formRef = React.useRef<HTMLDivElement>(null);
   const [viewTab, setViewTab] = React.useState<"upcoming" | "mine" | "past">("upcoming");
+  const [typeFilter, setTypeFilter] = React.useState<
+    "ALL" | "SITE_VISIT" | "HOTEL_VISIT" | "CALL_MEETING" | "OTHER"
+  >("ALL");
   const [memberFilter, setMemberFilter] = React.useState("ALL");
   const [showCreate, setShowCreate] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -202,13 +283,24 @@ export function ScheduleClient({
           ? myEntries
           : pastEntries;
 
-    if (memberFilter === "ALL") return base;
-    return base.filter(
-      (e) =>
+    return base.filter((e) => {
+      if (typeFilter === "SITE_VISIT" && e.entryType !== "SITE_VISIT") return false;
+      if (typeFilter === "HOTEL_VISIT" && e.entryType !== "HOTEL_VISIT") return false;
+      if (typeFilter === "CALL_MEETING" && e.entryType !== "CALL_MEETING") return false;
+      if (
+        typeFilter === "OTHER" &&
+        e.entryType !== "APPOINTMENT" &&
+        e.entryType !== "WORK_SCHEDULE"
+      ) {
+        return false;
+      }
+      if (memberFilter === "ALL") return true;
+      return (
         e.createdById === memberFilter ||
         e.participants.some((p) => p.userId === memberFilter)
-    );
-  }, [viewTab, upcomingEntries, myEntries, pastEntries, memberFilter]);
+      );
+    });
+  }, [viewTab, upcomingEntries, myEntries, pastEntries, typeFilter, memberFilter]);
 
   const groupedByDay = React.useMemo(() => {
     const groups: Array<{ dateKey: string; items: ScheduleEntryItem[] }> = [];
@@ -761,6 +853,40 @@ export function ScheduleClient({
         </select>
       </div>
 
+      {/* Color-Coded Type Filter Legend */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-muted-foreground">Filter by type:</span>
+        {(
+          [
+            { id: "ALL", label: "All Types", dot: "" },
+            { id: "SITE_VISIT", label: "Venue Visits", dot: "bg-blue-600" },
+            { id: "HOTEL_VISIT", label: "Hotel Visits", dot: "bg-emerald-600" },
+            { id: "CALL_MEETING", label: "Calls / Meetings", dot: "bg-amber-500" },
+            { id: "OTHER", label: "Appointments & Plans", dot: "bg-violet-600" },
+          ] as const
+        ).map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => setTypeFilter(opt.id)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+              typeFilter === opt.id
+                ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                : "border-border bg-card text-foreground hover:bg-accent"
+            }`}
+          >
+            {opt.dot && (
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  typeFilter === opt.id ? "bg-white" : opt.dot
+                }`}
+              />
+            )}
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
       {/* Grouped Schedule List */}
       {groupedByDay.length === 0 ? (
         <Card>
@@ -777,77 +903,122 @@ export function ScheduleClient({
                 <CalendarDays className="h-4 w-4" />
                 {formatIstDayHeading(group.dateKey, todayKey, tomorrowKey)}
               </h2>
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {group.items.map((item) => {
                   const myPart = item.participants.find((p) => p.userId === currentUserId);
                   const isThreadOpen = Boolean(openThreadIds[item.id]) || item.comments.length > 0;
-                  return (
-                    <Card key={item.id} id={`schedule-card-${item.id}`}>
-                      <CardContent className="p-4 space-y-3">
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Badge
-                                variant={
-                                  item.entryType === "CALL_MEETING"
-                                    ? "warning"
-                                    : item.entryType === "SITE_VISIT" ||
-                                        item.entryType === "HOTEL_VISIT"
-                                      ? "default"
-                                      : "secondary"
-                                }
-                              >
-                                {ENTRY_TYPE_LABELS[item.entryType]}
-                              </Badge>
-                              <span className="text-base font-semibold">{item.title}</span>
-                            </div>
+                  const style = ENTRY_TYPE_STYLES[item.entryType];
+                  const TypeIcon = style.Icon;
+                  const startTimeStr = formatTimeOnlyIST(item.startAt);
+                  const endTimeStr = item.endAt ? formatTimeOnlyIST(item.endAt) : null;
+                  const durationStr = formatDurationLabel(item.startAt, item.endAt);
+                  const endOnDifferentDay =
+                    item.endAt != null && getIstDateKey(item.endAt) !== getIstDateKey(item.startAt);
 
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                              <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                                <Clock className="h-3.5 w-3.5 text-primary" />
-                                {formatDateTimeIST(item.startAt)}
-                                {item.endAt ? ` → ${formatDateTimeIST(item.endAt)}` : ""}
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <MapPin className="h-3.5 w-3.5 text-primary" />
-                                {item.location}
-                              </span>
-                              <span>
-                                Planned by <strong className="text-foreground">{item.createdByName}</strong>
-                              </span>
-                              {item.survey && (
-                                <Link
-                                  href={`/surveys/${item.survey.id}`}
-                                  className="font-medium text-primary hover:underline"
-                                >
-                                  Venue: {item.survey.referenceNo} — {item.survey.title}
-                                </Link>
+                  return (
+                    <Card
+                      key={item.id}
+                      id={`schedule-card-${item.id}`}
+                      className={`overflow-hidden shadow-sm ${style.borderClass}`}
+                    >
+                      <CardContent className="p-0">
+                        <div className="flex flex-col sm:flex-row">
+                          {/* Dedicated Left Time Block */}
+                          <div
+                            className={`flex shrink-0 flex-row items-center justify-between gap-2 border-b px-4 py-3 sm:w-40 sm:flex-col sm:items-start sm:justify-center sm:border-b-0 sm:border-r ${style.timeBgClass}`}
+                          >
+                            <div>
+                              <div
+                                className={`flex items-center gap-1.5 text-base font-bold leading-tight ${style.timeTextClass}`}
+                              >
+                                <Clock className="h-4 w-4 shrink-0 opacity-80" />
+                                {startTimeStr}
+                              </div>
+                              {endTimeStr ? (
+                                <div className="mt-0.5 text-xs font-medium text-muted-foreground">
+                                  to {endTimeStr}
+                                  {endOnDifferentDay
+                                    ? ` (${formatDateTimeIST(item.endAt!).split(",")[0]})`
+                                    : ""}
+                                </div>
+                              ) : (
+                                <div className="mt-0.5 text-[11px] text-muted-foreground">
+                                  Start time
+                                </div>
                               )}
+                            </div>
+                            <div className="flex items-center gap-1.5 sm:mt-1.5">
+                              {durationStr && (
+                                <span className="rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-foreground shadow-sm">
+                                  {durationStr}
+                                </span>
+                              )}
+                              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                IST
+                              </span>
                             </div>
                           </div>
 
-                          {item.canDelete && (
-                            <div className="flex items-center gap-1.5 self-start">
-                              <button
-                                type="button"
-                                onClick={() => startEditing(item)}
-                                className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs font-medium text-foreground hover:bg-accent"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                disabled={deletingId === item.id}
-                                onClick={() => handleDelete(item)}
-                                className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-600 hover:text-white disabled:opacity-50"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                                {deletingId === item.id ? "Removing..." : "Delete"}
-                              </button>
+                          {/* Right Main Content */}
+                          <div className="min-w-0 flex-1 space-y-3 p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1 space-y-1.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold shadow-sm ${style.pillClass}`}
+                                  >
+                                    <TypeIcon className="h-3 w-3" />
+                                    {ENTRY_TYPE_LABELS[item.entryType]}
+                                  </span>
+                                  <span className="text-base font-semibold text-foreground">
+                                    {item.title}
+                                  </span>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                                  <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                                    <MapPin className="h-3.5 w-3.5 text-primary" />
+                                    {item.location}
+                                  </span>
+                                  <span>
+                                    Planned by{" "}
+                                    <strong className="text-foreground">
+                                      {item.createdByName}
+                                    </strong>
+                                  </span>
+                                  {item.survey && (
+                                    <Link
+                                      href={`/surveys/${item.survey.id}`}
+                                      className="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 font-medium text-blue-700 hover:bg-blue-100"
+                                    >
+                                      Venue: {item.survey.referenceNo} — {item.survey.title}
+                                    </Link>
+                                  )}
+                                </div>
+                              </div>
+
+                              {item.canDelete && (
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditing(item)}
+                                    className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={deletingId === item.id}
+                                    onClick={() => handleDelete(item)}
+                                    className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-600 hover:text-white disabled:opacity-50"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    {deletingId === item.id ? "Removing..." : "Delete"}
+                                  </button>
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
 
                         {item.notes && (
                           <p className="rounded-md bg-muted/40 p-2.5 text-xs text-foreground">
@@ -1065,6 +1236,8 @@ export function ScheduleClient({
                               </div>
                             </div>
                           )}
+                        </div>
+                          </div>
                         </div>
                       </CardContent>
                     </Card>
