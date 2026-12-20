@@ -133,6 +133,7 @@ export function ScheduleClient({
   const [participantIds, setParticipantIds] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
   const [respondingId, setRespondingId] = React.useState<string | null>(null);
+  const [editingResponseId, setEditingResponseId] = React.useState<string | null>(null);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
   const [responseNotes, setResponseNotes] = React.useState<Record<string, string>>({});
   const [feedback, setFeedback] = React.useState<{ type: "ok" | "err"; text: string } | null>(
@@ -312,6 +313,7 @@ export function ScheduleClient({
       setFeedback({ type: "err", text: res.error.message });
       return;
     }
+    setEditingResponseId(null);
     setFeedback({
       type: "ok",
       text:
@@ -835,58 +837,81 @@ export function ScheduleClient({
                             </div>
 
                             {/* Accept / Decline Controls for Invited User */}
-                            {myPart && (
-                              <div className="flex flex-wrap items-center gap-2 pt-1">
-                                <span className="text-xs font-medium text-muted-foreground">
-                                  Your response:
-                                </span>
-                                <Input
-                                  className="h-8 w-48 text-xs"
-                                  placeholder="Optional note (e.g. Joining 10m late)"
-                                  value={responseNotes[item.id] ?? myPart.responseNote ?? ""}
-                                  onChange={(e) =>
-                                    setResponseNotes((prev) => ({
-                                      ...prev,
-                                      [item.id]: e.target.value,
-                                    }))
-                                  }
-                                />
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant={
-                                    myPart.responseStatus === "ACCEPTED" ? "default" : "outline"
-                                  }
-                                  disabled={respondingId !== null}
-                                  onClick={() => handleRespond(item.id, "ACCEPTED")}
-                                  className={
-                                    myPart.responseStatus === "ACCEPTED"
-                                      ? "bg-emerald-600 hover:bg-emerald-700"
-                                      : "border-emerald-300 text-emerald-800 hover:bg-emerald-50"
-                                  }
-                                >
-                                  <Check className="h-3.5 w-3.5" />
-                                  {myPart.responseStatus === "ACCEPTED" ? "Accepted" : "Accept"}
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant={
-                                    myPart.responseStatus === "DECLINED" ? "destructive" : "outline"
-                                  }
-                                  disabled={respondingId !== null}
-                                  onClick={() => handleRespond(item.id, "DECLINED")}
-                                  className={
-                                    myPart.responseStatus === "DECLINED"
-                                      ? ""
-                                      : "border-red-200 text-red-700 hover:bg-red-50"
-                                  }
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                  {myPart.responseStatus === "DECLINED" ? "Declined" : "Decline"}
-                                </Button>
-                              </div>
-                            )}
+                            {myPart &&
+                              (myPart.responseStatus === "PENDING" ||
+                              editingResponseId === item.id ? (
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                  <span className="text-xs font-medium text-muted-foreground">
+                                    Your response:
+                                  </span>
+                                  <Input
+                                    className="h-8 w-48 text-xs"
+                                    placeholder="Optional note (e.g. Joining 10m late)"
+                                    value={responseNotes[item.id] ?? myPart.responseNote ?? ""}
+                                    onChange={(e) =>
+                                      setResponseNotes((prev) => ({
+                                        ...prev,
+                                        [item.id]: e.target.value,
+                                      }))
+                                    }
+                                  />
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={
+                                      myPart.responseStatus === "ACCEPTED" ? "default" : "outline"
+                                    }
+                                    disabled={respondingId !== null}
+                                    onClick={() => handleRespond(item.id, "ACCEPTED")}
+                                    className={
+                                      myPart.responseStatus === "ACCEPTED"
+                                        ? "bg-emerald-600 hover:bg-emerald-700"
+                                        : "border-emerald-300 text-emerald-800 hover:bg-emerald-50"
+                                    }
+                                  >
+                                    <Check className="h-3.5 w-3.5" />
+                                    {myPart.responseStatus === "ACCEPTED" ? "Accepted" : "Accept"}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={
+                                      myPart.responseStatus === "DECLINED"
+                                        ? "destructive"
+                                        : "outline"
+                                    }
+                                    disabled={respondingId !== null}
+                                    onClick={() => handleRespond(item.id, "DECLINED")}
+                                    className={
+                                      myPart.responseStatus === "DECLINED"
+                                        ? ""
+                                        : "border-red-200 text-red-700 hover:bg-red-50"
+                                    }
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                    {myPart.responseStatus === "DECLINED" ? "Declined" : "Decline"}
+                                  </Button>
+                                  {editingResponseId === item.id && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingResponseId(null)}
+                                      className="text-xs text-muted-foreground hover:underline"
+                                    >
+                                      Cancel
+                                    </button>
+                                  )}
+                                </div>
+                              ) : (
+                                <div className="pt-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingResponseId(item.id)}
+                                    className="text-[11px] font-medium text-muted-foreground hover:text-primary hover:underline"
+                                  >
+                                    Change my response
+                                  </button>
+                                </div>
+                              ))}
                           </div>
                         )}
                       </CardContent>
