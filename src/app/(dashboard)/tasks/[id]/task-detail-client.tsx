@@ -20,6 +20,7 @@ export function TaskDetailClient({
   task,
   permissions,
   canEdit = false,
+  canReopen = false,
   canDelete = false,
 }: {
   task: {
@@ -53,6 +54,7 @@ export function TaskDetailClient({
   };
   permissions: string[];
   canEdit?: boolean;
+  canReopen?: boolean;
   canDelete?: boolean;
 }) {
   const router = useRouter();
@@ -214,7 +216,7 @@ export function TaskDetailClient({
               {task.dueDate ? task.dueDate.slice(0, 10) : "Unscheduled"}
             </div>
 
-            {task.status === "COMPLETED" && permSet.has("task:reopen") ? (
+            {task.status === "COMPLETED" && canReopen ? (
               <form onSubmit={handleReopen} className="space-y-2 border-t pt-3">
                 <p className="text-xs font-medium text-amber-800">
                   This task is completed. Reopening requires a documented reason.

@@ -591,8 +591,14 @@ export async function reopenCompletedTask(
   reason: string,
   meta: RequestMetadata
 ) {
-  assertPermission(actor, "task:reopen");
   const existing = await assertCanAccessTask(actor, taskId, "view");
+
+  if (!canActorReopenTask(actor, existing)) {
+    throw new AuthorizationError(
+      "Only ADMIN or the person who created this task can reopen it.",
+      "FORBIDDEN"
+    );
+  }
 
   if (existing.status !== "COMPLETED") {
     throw new DomainConflictError("Only completed tasks can be reopened.");
@@ -634,24 +640,33 @@ export async function reopenCompletedTask(
 }
 
 /**
+ * Checks whether the actor is permitted to reopen a completed task.
+ * Only ADMIN (SUPER_ADMIN / ADMIN) or the person who created the task may reopen it.
+ */
+export function canActorReopenTask(
+  actor: AuthenticatedActor,
+  task: { createdById: string }
+): boolean {
+  return (
+    hasRole(actor, "SUPER_ADMIN") ||
+    hasRole(actor, "ADMIN") ||
+    task.createdById === actor.userId
+  );
+}
+
+/**
  * Checks whether the actor is permitted to delete an unwanted task.
- * ADMIN, SUPER_ADMIN, ICC, ICCA, users with task:archive, or the task creator (with task:create) may delete.
+ * Only ADMIN (SUPER_ADMIN / ADMIN) or the person who created the task may delete it.
  */
 export function canActorDeleteTask(
   actor: AuthenticatedActor,
   task: { createdById: string }
 ): boolean {
-  if (
-    hasPermission(actor, "task:archive") ||
+  return (
     hasRole(actor, "SUPER_ADMIN") ||
     hasRole(actor, "ADMIN") ||
-    hasRole(actor, "ICC") ||
-    hasRole(actor, "ICCA")
-  ) {
-    return true;
-  }
-
-  return task.createdById === actor.userId && hasPermission(actor, "task:create");
+    task.createdById === actor.userId
+  );
 }
 
 /**

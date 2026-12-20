@@ -3,12 +3,16 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Clock, Plus, Trash2, UserCheck, Users } from "lucide-react";
+import { CheckCircle2, Clock, Plus, RotateCcw, Trash2, UserCheck, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { createTaskAction, deleteTaskAction } from "@/modules/tasks/actions";
+import {
+  createTaskAction,
+  deleteTaskAction,
+  reopenTaskAction,
+} from "@/modules/tasks/actions";
 
 export type TaskViewTab = "mine" | "created" | "all";
 
@@ -27,6 +31,7 @@ interface TaskRow {
   assignees: string[];
   latestProgress: number | null;
   latestUpdateSummary: string | null;
+  canReopen: boolean;
   canDelete: boolean;
 }
 
@@ -76,6 +81,7 @@ export function TasksListClient({
     text: string;
   } | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [reopeningId, setReopeningId] = React.useState<string | null>(null);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
 
   const nowIso = new Date().toISOString().slice(0, 10);
@@ -174,6 +180,37 @@ export function TasksListClient({
     setDescription("");
     setAssigneeIds([]);
     router.push(`/tasks/${res.data.id}`);
+    router.refresh();
+  }
+
+  async function handleReopenTask(task: TaskRow) {
+    const reason = window.prompt(
+      `Reopen completed task ${task.referenceNo} — "${task.title}"?\n\nEnter a brief reason for reopening:`
+    );
+    if (reason === null) return;
+    const trimmed = reason.trim();
+    if (trimmed.length < 3) {
+      setListFeedback({
+        type: "err",
+        text: "Please enter a brief reason (at least 3 characters) to reopen the task.",
+      });
+      return;
+    }
+
+    setReopeningId(task.id);
+    setListFeedback(null);
+    const res = await reopenTaskAction({ taskId: task.id, reason: trimmed });
+    setReopeningId(null);
+
+    if (!res.ok) {
+      setListFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+
+    setListFeedback({
+      type: "ok",
+      text: `Reopened task ${task.referenceNo}.`,
+    });
     router.refresh();
   }
 
@@ -652,6 +689,18 @@ export function TasksListClient({
                                 ? "Follow Up →"
                                 : "View →"}
                           </Link>
+                          {t.status === "COMPLETED" && t.canReopen && (
+                            <button
+                              type="button"
+                              disabled={reopeningId === t.id}
+                              onClick={() => handleReopenTask(t)}
+                              title="Reopen completed task"
+                              className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 hover:bg-amber-600 hover:text-white disabled:opacity-50"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              {reopeningId === t.id ? "Reopening..." : "Reopen"}
+                            </button>
+                          )}
                           {t.canDelete && (
                             <button
                               type="button"

@@ -114,8 +114,17 @@ describe("Phase 4 Task Lifecycle & Confidential Notification Security", () => {
     ).rejects.toThrowError(DomainConflictError);
   });
 
-  it("denies reopening a completed task without task:reopen permission", async () => {
-    const member = makeActor();
+  it("denies reopening a completed task for users who are neither ADMIN nor the task creator", async () => {
+    const member = makeActor({ userId: "user-other", roles: ["ICC"] });
+    mockPrisma.task.findUnique.mockResolvedValue({
+      id: "task-done",
+      status: "COMPLETED",
+      createdById: "user-creator",
+      confidentiality: "INTERNAL",
+      assignments: [{ userId: "user-other" }],
+      survey: null,
+    });
+
     await expect(
       reopenCompletedTask(member, "task-done", "Need changes", {})
     ).rejects.toThrowError(AuthorizationError);
@@ -316,10 +325,10 @@ describe("Phase 4 Task Lifecycle & Confidential Notification Security", () => {
     expect(push.url).toBe("/tasks/task-sec-1");
   });
 
-  it("allows ICC/ADMIN or task creator to delete an unwanted task with audit trail", async () => {
-    const iccActor = makeActor({
-      userId: "user-icc",
-      roles: ["ICC"],
+  it("allows ADMIN or the task creator to delete an unwanted task with audit trail", async () => {
+    const adminActor = makeActor({
+      userId: "user-admin",
+      roles: ["SUPER_ADMIN"],
       permissions: new Set(["task:view", "task:create"]),
     });
 
@@ -335,7 +344,7 @@ describe("Phase 4 Task Lifecycle & Confidential Notification Security", () => {
       survey: null,
     });
 
-    const deleted = await deleteTask(iccActor, "task-unwanted", {});
+    const deleted = await deleteTask(adminActor, "task-unwanted", {});
 
     expect(deleted).toEqual({
       id: "task-unwanted",
@@ -351,11 +360,11 @@ describe("Phase 4 Task Lifecycle & Confidential Notification Security", () => {
     expect(mockPrisma.activityLog.create).toHaveBeenCalledTimes(1);
   });
 
-  it("blocks non-creator team member without delete rights from deleting a task", async () => {
+  it("blocks non-creator non-ADMIN users (even ICC) from deleting another user's task", async () => {
     const member = makeActor({
-      userId: "user-cn-2",
-      roles: ["CN"],
-      permissions: new Set(["task:view", "task:update_progress"]),
+      userId: "user-icc-2",
+      roles: ["ICC"],
+      permissions: new Set(["task:view", "task:update_progress", "task:archive"]),
     });
 
     mockPrisma.task.findUnique.mockResolvedValue({
@@ -364,9 +373,9 @@ describe("Phase 4 Task Lifecycle & Confidential Notification Security", () => {
       title: "Important Venue Task",
       status: "ASSIGNED",
       surveyId: null,
-      createdById: "user-icc",
+      createdById: "user-creator",
       confidentiality: "INTERNAL",
-      assignments: [{ userId: "user-cn-2" }],
+      assignments: [{ userId: "user-icc-2" }],
       survey: null,
     });
 
