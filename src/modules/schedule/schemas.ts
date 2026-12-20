@@ -30,6 +30,10 @@ export const createScheduleEntrySchema = z.object({
   participantIds: z.array(z.string().uuid()).max(50).default([]),
 });
 
+export const updateScheduleEntrySchema = createScheduleEntrySchema.extend({
+  scheduleId: z.string().uuid(),
+});
+
 export const respondScheduleInviteSchema = z.object({
   scheduleId: z.string().uuid(),
   responseStatus: z.enum([InviteResponseStatus.ACCEPTED, InviteResponseStatus.DECLINED]),

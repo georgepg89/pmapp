@@ -139,6 +139,160 @@ export async function createScheduleEntry(
   return created;
 }
 
+export async function updateScheduleEntry(
+  actor: AuthenticatedActor,
+  input: {
+    scheduleId: string;
+    title: string;
+    entryType: ScheduleEntryType;
+    location: string;
+    startAt: Date;
+    endAt?: Date | null;
+    notes?: string;
+    surveyId?: string | null;
+    participantIds: string[];
+  },
+  meta: RequestMetadata
+) {
+  const existing = await prisma.teamScheduleEntry.findFirst({
+    where: { id: input.scheduleId, deletedAt: null },
+    include: {
+      participants: { select: { userId: true } },
+    },
+  });
+
+  if (!existing) {
+    throw new DomainNotFoundError("Appointment not found.");
+  }
+
+  if (!canActorDeleteSchedule(actor, existing)) {
+    throw new AuthorizationError(
+      "Only ADMIN or the person who created this appointment can edit it.",
+      "FORBIDDEN"
+    );
+  }
+
+  const nextInvitees = Array.from(new Set(input.participantIds)).filter(
+    (id) => id !== existing.createdById
+  );
+  const existingInviteeSet = new Set(existing.participants.map((p) => p.userId));
+  const nextInviteeSet = new Set(nextInvitees);
+
+  const newlyAdded = nextInvitees.filter((id) => !existingInviteeSet.has(id));
+  const removed = existing.participants
+    .map((p) => p.userId)
+    .filter((id) => !nextInviteeSet.has(id));
+  const kept = nextInvitees.filter((id) => existingInviteeSet.has(id) && id !== actor.userId);
+
+  const whenIst = formatDateTimeIST(input.startAt);
+  const typeLabel = SCHEDULE_TYPE_LABELS[input.entryType] ?? "Appointment";
+  const timeOrLocationChanged =
+    existing.startAt.getTime() !== input.startAt.getTime() ||
+    existing.location !== input.location ||
+    existing.title !== input.title;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.teamScheduleEntry.update({
+      where: { id: existing.id },
+      data: {
+        title: input.title,
+        entryType: input.entryType,
+        location: input.location,
+        startAt: input.startAt,
+        endAt: input.endAt ?? null,
+        notes: input.notes?.trim() || null,
+        surveyId: input.surveyId ? input.surveyId : null,
+      },
+    });
+
+    if (removed.length > 0) {
+      await tx.scheduleParticipant.deleteMany({
+        where: { scheduleId: existing.id, userId: { in: removed } },
+      });
+    }
+
+    if (newlyAdded.length > 0) {
+      await tx.scheduleParticipant.createMany({
+        data: newlyAdded.map((userId) => ({
+          scheduleId: existing.id,
+          userId,
+          responseStatus: InviteResponseStatus.PENDING,
+        })),
+        skipDuplicates: true,
+      });
+
+      await tx.notification.createMany({
+        data: newlyAdded.map((recipientId) => ({
+          recipientId,
+          type: "SCHEDULE_INVITE",
+          title: `${typeLabel} Invite: ${input.title}`,
+          message: `${actor.fullName} invited you to join "${input.title}" at ${input.location} on ${whenIst}. Open Work Schedule to Accept or Decline.`,
+          entityType: "SCHEDULE",
+          entityId: existing.id,
+          actionUrl: "/schedule",
+          dedupeKey: `schedule-invite:${existing.id}:${recipientId}:${Date.now()}`,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    if (timeOrLocationChanged && kept.length > 0) {
+      await tx.notification.createMany({
+        data: kept.map((recipientId) => ({
+          recipientId,
+          type: "SCHEDULE_UPDATED",
+          title: `Schedule Updated: ${input.title}`,
+          message: `${actor.fullName} updated "${input.title}" — Now ${whenIst} @ ${input.location}.`,
+          entityType: "SCHEDULE",
+          entityId: existing.id,
+          actionUrl: "/schedule",
+          dedupeKey: `schedule-upd:${existing.id}:${recipientId}:${Date.now()}`,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "SCHEDULE_UPDATED",
+        entityType: "TeamScheduleEntry",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: {
+          title: input.title,
+          location: input.location,
+          whenIst,
+        },
+      },
+      tx
+    );
+  });
+
+  if (newlyAdded.length > 0) {
+    await sendPushToUsers(newlyAdded, {
+      title: `${typeLabel} Invite: ${input.title}`,
+      body: `${actor.fullName} invited you • ${whenIst} @ ${input.location}`,
+      url: "/schedule",
+      tag: `schedule-invite-${existing.id}`,
+      confidentiality: "INTERNAL",
+    }).catch(() => {});
+  }
+
+  if (timeOrLocationChanged && kept.length > 0) {
+    await sendPushToUsers(kept, {
+      title: `Schedule Updated: ${input.title}`,
+      body: `${whenIst} @ ${input.location}`,
+      url: "/schedule",
+      tag: `schedule-upd-${existing.id}`,
+      confidentiality: "INTERNAL",
+    }).catch(() => {});
+  }
+
+  return { id: existing.id };
+}
+
 export async function respondToScheduleInvite(
   actor: AuthenticatedActor,
   input: {

@@ -12,11 +12,13 @@ import {
 import {
   createScheduleEntrySchema,
   respondScheduleInviteSchema,
+  updateScheduleEntrySchema,
 } from "@/modules/schedule/schemas";
 import {
   createScheduleEntry,
   deleteScheduleEntry,
   respondToScheduleInvite,
+  updateScheduleEntry,
 } from "@/modules/schedule/service";
 
 async function getMeta() {
@@ -40,6 +42,23 @@ export async function createScheduleEntryAction(
     revalidatePath("/activity");
     revalidatePath("/");
     return actionSuccess({ id: created.id });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function updateScheduleEntryAction(
+  raw: unknown
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = updateScheduleEntrySchema.parse(raw);
+    const updated = await updateScheduleEntry(actor, parsed, await getMeta());
+    revalidatePath("/schedule");
+    revalidatePath("/notifications");
+    revalidatePath("/activity");
+    revalidatePath("/");
+    return actionSuccess({ id: updated.id });
   } catch (err) {
     return mapErrorToActionResult(err);
   }

@@ -9,6 +9,7 @@ import {
   Check,
   Clock,
   MapPin,
+  Pencil,
   Plus,
   Trash2,
   Users,
@@ -23,6 +24,7 @@ import {
   createScheduleEntryAction,
   deleteScheduleEntryAction,
   respondScheduleInviteAction,
+  updateScheduleEntryAction,
 } from "@/modules/schedule/actions";
 
 interface ScheduleParticipantItem {
@@ -68,8 +70,7 @@ function getIstDateKey(iso: string): string {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
-function getDefaultIstStartInput(): string {
-  const d = new Date(Date.now() + 60 * 60 * 1000);
+function toIstDateTimeInput(iso: string): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
@@ -78,9 +79,13 @@ function getDefaultIstStartInput(): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-  }).formatToParts(d);
+  }).formatToParts(new Date(iso));
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+function getDefaultIstStartInput(): string {
+  return toIstDateTimeInput(new Date(Date.now() + 60 * 60 * 1000).toISOString());
 }
 
 function formatIstDayHeading(dateKey: string, todayKey: string, tomorrowKey: string): string {
@@ -111,9 +116,11 @@ export function ScheduleClient({
   entries: ScheduleEntryItem[];
 }) {
   const router = useRouter();
+  const formRef = React.useRef<HTMLDivElement>(null);
   const [viewTab, setViewTab] = React.useState<"upcoming" | "mine" | "past">("upcoming");
   const [memberFilter, setMemberFilter] = React.useState("ALL");
   const [showCreate, setShowCreate] = React.useState(false);
+  const [editingId, setEditingId] = React.useState<string | null>(null);
 
   // Create form state
   const [title, setTitle] = React.useState("");
@@ -202,10 +209,67 @@ export function ScheduleClient({
     return groups;
   }, [visibleEntries]);
 
+  function resetForm() {
+    setEditingId(null);
+    setTitle("");
+    setEntryType("APPOINTMENT");
+    setLocation("");
+    setStartAt(getDefaultIstStartInput());
+    setEndAt("");
+    setSurveyId("");
+    setNotes("");
+    setParticipantIds([]);
+    setShowCreate(false);
+  }
+
+  function startEditing(item: ScheduleEntryItem) {
+    setEditingId(item.id);
+    setTitle(item.title);
+    setEntryType(item.entryType);
+    setLocation(item.location);
+    setStartAt(toIstDateTimeInput(item.startAt));
+    setEndAt(item.endAt ? toIstDateTimeInput(item.endAt) : "");
+    setSurveyId(item.survey?.id ?? "");
+    setNotes(item.notes ?? "");
+    setParticipantIds(item.participants.map((p) => p.userId));
+    setShowCreate(true);
+    setFeedback(null);
+    setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  }
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setFeedback(null);
+
+    if (editingId) {
+      const res = await updateScheduleEntryAction({
+        scheduleId: editingId,
+        title,
+        entryType,
+        location,
+        startAt,
+        endAt: endAt || null,
+        surveyId: surveyId || null,
+        notes,
+        participantIds,
+      });
+      setSaving(false);
+      if (!res.ok) {
+        setFeedback({ type: "err", text: res.error.message });
+        return;
+      }
+      resetForm();
+      setFeedback({
+        type: "ok",
+        text: "✓ Appointment updated! Any newly invited or affected team members have been notified.",
+      });
+      router.refresh();
+      return;
+    }
+
     const res = await createScheduleEntryAction({
       title,
       entryType,
@@ -221,19 +285,13 @@ export function ScheduleClient({
       setFeedback({ type: "err", text: res.error.message });
       return;
     }
-    setTitle("");
-    setLocation("");
-    setEndAt("");
-    setSurveyId("");
-    setNotes("");
-    setParticipantIds([]);
-    setShowCreate(false);
+    const hadInvitees = participantIds.length > 0;
+    resetForm();
     setFeedback({
       type: "ok",
-      text:
-        participantIds.length > 0
-          ? "Appointment saved! Invited team members have been notified and alerted."
-          : "Work schedule saved and is now visible to the whole team.",
+      text: hadInvitees
+        ? "Appointment saved! Invited team members have been notified and alerted."
+        : "Work schedule saved and is now visible to the whole team.",
     });
     router.refresh();
   }
@@ -293,7 +351,16 @@ export function ScheduleClient({
             Plan upcoming business appointments, venue/hotel visits, joint calls, and coming days work schedules so the whole team stays aligned (all times in IST).
           </p>
         </div>
-        <Button onClick={() => setShowCreate((v) => !v)}>
+        <Button
+          onClick={() => {
+            if (showCreate) {
+              resetForm();
+            } else {
+              setEditingId(null);
+              setShowCreate(true);
+            }
+          }}
+        >
           <Plus className="h-4 w-4" />
           {showCreate ? "Cancel" : "Add Appointment / Plan"}
         </Button>
@@ -427,13 +494,18 @@ export function ScheduleClient({
         </Card>
       )}
 
-      {/* Create Appointment / Work Plan Form */}
+      {/* Create / Edit Appointment Form */}
       {showCreate && (
+        <div ref={formRef}>
         <Card className="border-primary/40">
           <CardHeader>
-            <CardTitle>Add Appointment / Coming Days Work Plan</CardTitle>
+            <CardTitle>
+              {editingId ? "Edit Appointment / Work Plan" : "Add Appointment / Coming Days Work Plan"}
+            </CardTitle>
             <CardDescription>
-              Everyone on the team can see this schedule. Any team members you select below will receive an instant notification &amp; mobile alert and can Accept or Decline.
+              {editingId
+                ? "Update the date, time, location, notes, or invited team members. Affected members will be notified automatically."
+                : "Everyone on the team can see this schedule. Any team members you select below will receive an instant notification & mobile alert and can Accept or Decline."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -567,14 +639,24 @@ export function ScheduleClient({
                 />
               </div>
 
-              <div className="md:col-span-2">
+              <div className="flex flex-wrap items-center gap-2 md:col-span-2">
                 <Button type="submit" disabled={saving}>
-                  {saving ? "Saving & Sending Alerts..." : "Save to Team Schedule"}
+                  {saving
+                    ? "Saving & Sending Alerts..."
+                    : editingId
+                      ? "Save Changes"
+                      : "Save to Team Schedule"}
                 </Button>
+                {editingId && (
+                  <Button type="button" variant="outline" onClick={resetForm}>
+                    Cancel Edit
+                  </Button>
+                )}
               </div>
             </form>
           </CardContent>
         </Card>
+        </div>
       )}
 
       {/* View Tabs & Member Filter */}
@@ -694,15 +776,25 @@ export function ScheduleClient({
                           </div>
 
                           {item.canDelete && (
-                            <button
-                              type="button"
-                              disabled={deletingId === item.id}
-                              onClick={() => handleDelete(item)}
-                              className="inline-flex items-center gap-1 self-start rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-600 hover:text-white disabled:opacity-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              {deletingId === item.id ? "Removing..." : "Delete"}
-                            </button>
+                            <div className="flex items-center gap-1.5 self-start">
+                              <button
+                                type="button"
+                                onClick={() => startEditing(item)}
+                                className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs font-medium text-foreground hover:bg-accent"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingId === item.id}
+                                onClick={() => handleDelete(item)}
+                                className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-600 hover:text-white disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                {deletingId === item.id ? "Removing..." : "Delete"}
+                              </button>
+                            </div>
                           )}
                         </div>
 

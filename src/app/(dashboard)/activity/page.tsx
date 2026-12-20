@@ -43,6 +43,7 @@ const OPERATIONAL_ACTIONS: Record<
   MILESTONE_CREATED: { label: "Added Timeline Milestone", category: "OTHER" },
   MILESTONE_UPDATED: { label: "Updated Timeline Milestone", category: "OTHER" },
   SCHEDULE_CREATED: { label: "Added Work Schedule / Appointment", category: "OTHER" },
+  SCHEDULE_UPDATED: { label: "Updated Work Schedule / Appointment", category: "OTHER" },
   SCHEDULE_INVITE_ACCEPTED: { label: "Accepted Appointment / Joint Call", category: "OTHER" },
   SCHEDULE_INVITE_DECLINED: { label: "Declined Appointment / Joint Call", category: "OTHER" },
   SCHEDULE_DELETED: { label: "Removed Schedule Entry", category: "OTHER" },
