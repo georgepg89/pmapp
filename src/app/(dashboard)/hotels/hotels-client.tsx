@@ -392,9 +392,11 @@ export function HotelsWorkspaceClient({
 
             <div className="flex flex-wrap gap-2 pt-4">
               <Badge variant="outline">Hotels Shown: {filteredHotels.length}</Badge>
-              <Badge variant="default">
-                Total Blockable Rooms: {totalBlockableInView.toLocaleString()}
-              </Badge>
+              {venueFilter !== "ALL" && totalBlockableInView > 0 && (
+                <Badge variant="default">
+                  Total Blockable Rooms: {totalBlockableInView.toLocaleString()}
+                </Badge>
+              )}
             </div>
           </div>
 
@@ -603,12 +605,14 @@ export function HotelsWorkspaceClient({
                   className="w-64 border-b border-dashed border-border bg-transparent text-foreground focus:outline-none"
                 />
               </span>
-              <span>
-                • Total Blockable Rooms:{" "}
-                <strong className="text-foreground">
-                  {activeSummary.totalBlockableRooms}
-                </strong>
-              </span>
+              {activeSummary.totalBlockableRooms > 0 && (
+                <span>
+                  • Total Blockable Rooms:{" "}
+                  <strong className="text-foreground">
+                    {activeSummary.totalBlockableRooms}
+                  </strong>
+                </span>
+              )}
               {activeSummary.estimatedPerNightInr > 0 && (
                 <span>
                   • Est. Per-Night Block:{" "}
