@@ -20,15 +20,11 @@ export function canActorDeleteSchedule(
   actor: AuthenticatedActor,
   entry: { createdById: string }
 ): boolean {
-  if (
+  return (
     hasRole(actor, "SUPER_ADMIN") ||
     hasRole(actor, "ADMIN") ||
-    hasRole(actor, "ICC") ||
-    hasRole(actor, "ICCA")
-  ) {
-    return true;
-  }
-  return entry.createdById === actor.userId;
+    entry.createdById === actor.userId
+  );
 }
 
 export async function listTeamScheduleEntries() {
@@ -245,7 +241,7 @@ export async function deleteScheduleEntry(
 
   if (!canActorDeleteSchedule(actor, existing)) {
     throw new AuthorizationError(
-      "You can only delete appointments you created (or ask ADMIN / ICC / ICCA).",
+      "Only ADMIN or the person who created this appointment can delete it.",
       "FORBIDDEN"
     );
   }
