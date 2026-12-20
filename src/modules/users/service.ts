@@ -48,7 +48,8 @@ export type LoginResult =
 export async function authenticateWithCredentials(
   loginId: string,
   password: string,
-  meta: RequestMetadata
+  meta: RequestMetadata,
+  rememberMe = false
 ): Promise<LoginResult> {
   const ip = meta.ipAddress ?? "unknown";
   const rateCheck = await checkLoginRateLimit(loginId, ip);
@@ -161,7 +162,7 @@ export async function authenticateWithCredentials(
     );
   });
 
-  const session = await createUserSession(user.id, meta);
+  const session = await createUserSession(user.id, { ...meta, rememberMe });
 
   return {
     ok: true,

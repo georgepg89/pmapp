@@ -42,14 +42,21 @@ export function generateSessionToken(): string {
   return crypto.randomBytes(32).toString("base64url");
 }
 
+const PERSISTENT_SESSION_DAYS = 30;
+
 export async function createUserSession(
   userId: string,
-  meta: { ipAddress?: string | null; userAgent?: string | null }
+  meta: { ipAddress?: string | null; userAgent?: string | null; rememberMe?: boolean }
 ): Promise<{ rawToken: string; expiresAt: Date }> {
   const policy = await getSecurityPolicyConfig();
   const now = Date.now();
-  const expiresAt = new Date(now + policy.sessionAbsoluteHours * 60 * 60 * 1000);
-  const idleExpiresAt = new Date(now + policy.sessionIdleMinutes * 60 * 1000);
+  const isPersistent = meta.rememberMe === true;
+  const expiresAt = isPersistent
+    ? new Date(now + PERSISTENT_SESSION_DAYS * 24 * 60 * 60 * 1000)
+    : new Date(now + policy.sessionAbsoluteHours * 60 * 60 * 1000);
+  const idleExpiresAt = isPersistent
+    ? expiresAt
+    : new Date(now + policy.sessionIdleMinutes * 60 * 1000);
 
   const rawToken = generateSessionToken();
   const tokenHash = hashSessionToken(rawToken);
@@ -70,12 +77,14 @@ export async function createUserSession(
 
 export async function setSessionCookie(rawToken: string, expiresAt: Date): Promise<void> {
   const cookieStore = await cookies();
+  const maxAge = Math.max(60, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
   cookieStore.set(SESSION_COOKIE_NAME, rawToken, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     expires: expiresAt,
+    maxAge,
   });
 }
 

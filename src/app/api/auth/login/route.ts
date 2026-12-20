@@ -32,7 +32,8 @@ export async function POST(req: NextRequest) {
       {
         ipAddress,
         userAgent: req.headers.get("user-agent"),
-      }
+      },
+      parsed.data.rememberMe
     );
 
     if (!result.ok) {
