@@ -40,6 +40,12 @@ export async function listTeamScheduleEntries() {
           user: { select: { id: true, fullName: true, loginId: true } },
         },
       },
+      comments: {
+        orderBy: { createdAt: "asc" },
+        include: {
+          author: { select: { id: true, fullName: true, loginId: true } },
+        },
+      },
     },
   });
 }
@@ -378,6 +384,90 @@ export async function respondToScheduleInvite(
       confidentiality: "INTERNAL",
     }).catch(() => {});
   }
+}
+
+export async function addScheduleComment(
+  actor: AuthenticatedActor,
+  input: {
+    scheduleId: string;
+    body: string;
+  },
+  meta: RequestMetadata
+) {
+  const entry = await prisma.teamScheduleEntry.findFirst({
+    where: { id: input.scheduleId, deletedAt: null },
+    include: {
+      participants: { select: { userId: true } },
+    },
+  });
+
+  if (!entry) {
+    throw new DomainNotFoundError("Appointment not found.");
+  }
+
+  const recipientSet = new Set<string>([
+    entry.createdById,
+    ...entry.participants.map((p) => p.userId),
+  ]);
+  recipientSet.delete(actor.userId);
+  const recipientIds = Array.from(recipientSet);
+  const whenIst = formatDateTimeIST(entry.startAt);
+
+  const created = await prisma.$transaction(async (tx) => {
+    const comment = await tx.scheduleComment.create({
+      data: {
+        scheduleId: entry.id,
+        authorId: actor.userId,
+        body: input.body,
+      },
+      select: { id: true },
+    });
+
+    if (recipientIds.length > 0) {
+      await tx.notification.createMany({
+        data: recipientIds.map((recipientId) => ({
+          recipientId,
+          type: "SCHEDULE_COMMENT",
+          title: `Question / Reply: ${entry.title}`,
+          message: `${actor.fullName} posted on "${entry.title}" (${whenIst}): ${input.body.slice(0, 160)}`,
+          entityType: "SCHEDULE",
+          entityId: entry.id,
+          actionUrl: "/schedule",
+          dedupeKey: `schedule-comment:${comment.id}:${recipientId}`,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "SCHEDULE_COMMENT_POSTED",
+        entityType: "TeamScheduleEntry",
+        entityId: entry.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: {
+          title: entry.title,
+        },
+      },
+      tx
+    );
+
+    return comment;
+  });
+
+  if (recipientIds.length > 0) {
+    await sendPushToUsers(recipientIds, {
+      title: `Schedule Q&A: ${entry.title}`,
+      body: `${actor.fullName}: ${input.body.slice(0, 160)}`,
+      url: "/schedule",
+      tag: `schedule-comment-${entry.id}`,
+      confidentiality: "INTERNAL",
+    }).catch(() => {});
+  }
+
+  return created;
 }
 
 export async function deleteScheduleEntry(

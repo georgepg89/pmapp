@@ -39,3 +39,8 @@ export const respondScheduleInviteSchema = z.object({
   responseStatus: z.enum([InviteResponseStatus.ACCEPTED, InviteResponseStatus.DECLINED]),
   responseNote: z.string().trim().max(300).optional().or(z.literal("")),
 });
+
+export const addScheduleCommentSchema = z.object({
+  scheduleId: z.string().uuid(),
+  body: z.string().trim().min(1, "Please enter a question or reply").max(2000),
+});

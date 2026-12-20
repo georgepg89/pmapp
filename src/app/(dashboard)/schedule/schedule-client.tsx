@@ -9,8 +9,10 @@ import {
   Check,
   Clock,
   MapPin,
+  MessageSquare,
   Pencil,
   Plus,
+  Send,
   Trash2,
   Users,
   X,
@@ -21,6 +23,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { formatDateTimeIST } from "@/lib/utils";
 import {
+  addScheduleCommentAction,
   createScheduleEntryAction,
   deleteScheduleEntryAction,
   respondScheduleInviteAction,
@@ -36,6 +39,14 @@ interface ScheduleParticipantItem {
   respondedAt: string | null;
 }
 
+interface ScheduleCommentItem {
+  id: string;
+  authorId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+}
+
 interface ScheduleEntryItem {
   id: string;
   title: string;
@@ -49,6 +60,7 @@ interface ScheduleEntryItem {
   createdByName: string;
   canDelete: boolean;
   participants: ScheduleParticipantItem[];
+  comments: ScheduleCommentItem[];
 }
 
 const ENTRY_TYPE_LABELS: Record<ScheduleEntryItem["entryType"], string> = {
@@ -136,6 +148,9 @@ export function ScheduleClient({
   const [editingResponseId, setEditingResponseId] = React.useState<string | null>(null);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
   const [responseNotes, setResponseNotes] = React.useState<Record<string, string>>({});
+  const [openThreadIds, setOpenThreadIds] = React.useState<Record<string, boolean>>({});
+  const [commentDrafts, setCommentDrafts] = React.useState<Record<string, string>>({});
+  const [sendingCommentId, setSendingCommentId] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -341,6 +356,26 @@ export function ScheduleClient({
     router.refresh();
   }
 
+  async function handlePostComment(scheduleId: string) {
+    const body = (commentDrafts[scheduleId] ?? "").trim();
+    if (!body) return;
+    setSendingCommentId(scheduleId);
+    setFeedback(null);
+    const res = await addScheduleCommentAction({ scheduleId, body });
+    setSendingCommentId(null);
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+    setCommentDrafts((prev) => ({ ...prev, [scheduleId]: "" }));
+    setOpenThreadIds((prev) => ({ ...prev, [scheduleId]: true }));
+    setFeedback({
+      type: "ok",
+      text: "✓ Question / reply sent! The organizer and invited members have been notified.",
+    });
+    router.refresh();
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -488,6 +523,19 @@ export function ScheduleClient({
                   >
                     <X className="h-3.5 w-3.5" />
                     Decline
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setOpenThreadIds((prev) => ({ ...prev, [inv.id]: true }));
+                      const el = document.getElementById(`schedule-card-${inv.id}`);
+                      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    Ask Question{inv.comments.length > 0 ? ` (${inv.comments.length})` : ""}
                   </Button>
                 </div>
               </div>
@@ -732,8 +780,9 @@ export function ScheduleClient({
               <div className="space-y-2.5">
                 {group.items.map((item) => {
                   const myPart = item.participants.find((p) => p.userId === currentUserId);
+                  const isThreadOpen = Boolean(openThreadIds[item.id]) || item.comments.length > 0;
                   return (
-                    <Card key={item.id}>
+                    <Card key={item.id} id={`schedule-card-${item.id}`}>
                       <CardContent className="p-4 space-y-3">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                           <div className="space-y-1">
@@ -914,6 +963,109 @@ export function ScheduleClient({
                               ))}
                           </div>
                         )}
+
+                        {/* Q&A / Discussion Thread (ask questions before accepting, or reply in thread) */}
+                        <div className="border-t border-border pt-2.5">
+                          {!isThreadOpen ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenThreadIds((prev) => ({ ...prev, [item.id]: true }))
+                              }
+                              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                            >
+                              <MessageSquare className="h-3.5 w-3.5" />
+                              Ask a question / Discuss
+                            </button>
+                          ) : (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                                  <MessageSquare className="h-3.5 w-3.5 text-primary" />
+                                  Questions &amp; Replies ({item.comments.length})
+                                </span>
+                                {item.comments.length === 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setOpenThreadIds((prev) => ({ ...prev, [item.id]: false }))
+                                    }
+                                    className="text-[11px] text-muted-foreground hover:underline"
+                                  >
+                                    Hide
+                                  </button>
+                                )}
+                              </div>
+
+                              {item.comments.length > 0 && (
+                                <div className="space-y-1.5">
+                                  {item.comments.map((c) => {
+                                    const isOrganizer = c.authorId === item.createdById;
+                                    return (
+                                      <div
+                                        key={c.id}
+                                        className={`rounded-md border px-3 py-2 text-xs ${
+                                          isOrganizer
+                                            ? "border-blue-200 bg-blue-50/50"
+                                            : "border-border bg-muted/30"
+                                        }`}
+                                      >
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <span className="font-semibold text-foreground">
+                                            {c.authorName}
+                                            {isOrganizer && (
+                                              <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-800">
+                                                Organizer
+                                              </span>
+                                            )}
+                                          </span>
+                                          <span className="font-mono text-[10px] text-muted-foreground">
+                                            {formatDateTimeIST(c.createdAt)}
+                                          </span>
+                                        </div>
+                                        <p className="mt-1 whitespace-pre-wrap text-foreground">
+                                          {c.body}
+                                        </p>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              <div className="flex items-center gap-2">
+                                <Input
+                                  className="h-8 text-xs"
+                                  placeholder="Ask a question before accepting or reply in this thread..."
+                                  value={commentDrafts[item.id] ?? ""}
+                                  onChange={(e) =>
+                                    setCommentDrafts((prev) => ({
+                                      ...prev,
+                                      [item.id]: e.target.value,
+                                    }))
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" && !e.shiftKey) {
+                                      e.preventDefault();
+                                      handlePostComment(item.id);
+                                    }
+                                  }}
+                                />
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  disabled={
+                                    sendingCommentId === item.id ||
+                                    !(commentDrafts[item.id] ?? "").trim()
+                                  }
+                                  onClick={() => handlePostComment(item.id)}
+                                >
+                                  <Send className="h-3.5 w-3.5" />
+                                  {sendingCommentId === item.id ? "Sending..." : "Send"}
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </CardContent>
                     </Card>
                   );

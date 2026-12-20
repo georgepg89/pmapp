@@ -67,6 +67,13 @@ export default async function SchedulePage() {
           responseNote: p.responseNote,
           respondedAt: p.respondedAt ? p.respondedAt.toISOString() : null,
         })),
+        comments: e.comments.map((c) => ({
+          id: c.id,
+          authorId: c.authorId,
+          authorName: c.author.fullName,
+          body: c.body,
+          createdAt: c.createdAt.toISOString(),
+        })),
       }))}
     />
   );

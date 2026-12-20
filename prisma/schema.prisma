@@ -259,6 +259,7 @@ model User {
   pushSubscriptions           PushSubscription[]
   scheduleEntriesCreated      TeamScheduleEntry[]        @relation("ScheduleCreator")
   scheduleParticipations      ScheduleParticipant[]      @relation("ScheduleParticipantUser")
+  scheduleComments            ScheduleComment[]          @relation("ScheduleCommentAuthor")
   activityLogs                ActivityLog[]
   weeklyReportsGenerated      WeeklyReport[]
   reportExportsRequested      ReportGenerationHistory[]
@@ -1189,6 +1190,7 @@ model TeamScheduleEntry {
   survey       Survey?               @relation(fields: [surveyId], references: [id], onDelete: SetNull)
   createdBy    User                  @relation("ScheduleCreator", fields: [createdById], references: [id], onDelete: Restrict)
   participants ScheduleParticipant[]
+  comments     ScheduleComment[]
 
   @@index([startAt, deletedAt])
   @@index([createdById, deletedAt])
@@ -1208,4 +1210,17 @@ model ScheduleParticipant {
 
   @@unique([scheduleId, userId])
   @@index([userId, responseStatus])
+}
+
+model ScheduleComment {
+  id         String   @id @default(uuid()) @db.Uuid
+  scheduleId String   @db.Uuid
+  authorId   String   @db.Uuid
+  body       String   @db.Text
+  createdAt  DateTime @default(now())
+
+  schedule TeamScheduleEntry @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  author   User              @relation("ScheduleCommentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([scheduleId, createdAt])
 }

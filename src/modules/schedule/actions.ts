@@ -10,11 +10,13 @@ import {
   mapErrorToActionResult,
 } from "@/lib/actions/result";
 import {
+  addScheduleCommentSchema,
   createScheduleEntrySchema,
   respondScheduleInviteSchema,
   updateScheduleEntrySchema,
 } from "@/modules/schedule/schemas";
 import {
+  addScheduleComment,
   createScheduleEntry,
   deleteScheduleEntry,
   respondToScheduleInvite,
@@ -75,6 +77,22 @@ export async function respondScheduleInviteAction(
     revalidatePath("/notifications");
     revalidatePath("/activity");
     return actionSuccess({ updated: true });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function addScheduleCommentAction(
+  raw: unknown
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = addScheduleCommentSchema.parse(raw);
+    const created = await addScheduleComment(actor, parsed, await getMeta());
+    revalidatePath("/schedule");
+    revalidatePath("/notifications");
+    revalidatePath("/activity");
+    return actionSuccess({ id: created.id });
   } catch (err) {
     return mapErrorToActionResult(err);
   }
