@@ -211,7 +211,6 @@ export function ScheduleClient({
   const [typeFilter, setTypeFilter] = React.useState<
     "ALL" | "SITE_VISIT" | "HOTEL_VISIT" | "CALL_MEETING" | "OTHER"
   >("ALL");
-  const [onlyMyParticipating, setOnlyMyParticipating] = React.useState(false);
   const [memberFilter, setMemberFilter] = React.useState("ALL");
   const [showCreate, setShowCreate] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -285,14 +284,6 @@ export function ScheduleClient({
           : pastEntries;
 
     return base.filter((e) => {
-      if (onlyMyParticipating) {
-        const isParticipating =
-          e.createdById === currentUserId ||
-          e.participants.some(
-            (p) => p.userId === currentUserId && p.responseStatus !== "DECLINED"
-          );
-        if (!isParticipating) return false;
-      }
       if (typeFilter === "SITE_VISIT" && e.entryType !== "SITE_VISIT") return false;
       if (typeFilter === "HOTEL_VISIT" && e.entryType !== "HOTEL_VISIT") return false;
       if (typeFilter === "CALL_MEETING" && e.entryType !== "CALL_MEETING") return false;
@@ -309,16 +300,7 @@ export function ScheduleClient({
         e.participants.some((p) => p.userId === memberFilter)
       );
     });
-  }, [
-    viewTab,
-    upcomingEntries,
-    myEntries,
-    pastEntries,
-    onlyMyParticipating,
-    currentUserId,
-    typeFilter,
-    memberFilter,
-  ]);
+  }, [viewTab, upcomingEntries, myEntries, pastEntries, typeFilter, memberFilter]);
 
   const groupedByDay = React.useMemo(() => {
     const groups: Array<{ dateKey: string; items: ScheduleEntryItem[] }> = [];
@@ -871,23 +853,8 @@ export function ScheduleClient({
         </select>
       </div>
 
-      {/* Color-Coded Type Filter Legend + Participating Toggle */}
+      {/* Color-Coded Type Filter Legend */}
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setOnlyMyParticipating((v) => !v)}
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-            onlyMyParticipating
-              ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
-              : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-          }`}
-        >
-          <Check className="h-3.5 w-3.5" />
-          Where I Participate
-        </button>
-
-        <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
-
         <span className="text-xs font-medium text-muted-foreground">Filter by type:</span>
         {(
           [
