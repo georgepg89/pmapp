@@ -797,7 +797,11 @@ export function HotelsWorkspaceClient({
                         </div>
                       </td>
                       <td className="py-3 pr-3">
-                        <div className="font-semibold">{blockable} rooms</div>
+                        {blockable > 0 ? (
+                          <div className="font-semibold">{blockable} rooms</div>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                         {(h.checklist.doubleBlockable > 0 ||
                           h.checklist.familyBlockable > 0 ||
                           h.checklist.suiteBlockable > 0) && (
@@ -910,10 +914,16 @@ export function HotelsWorkspaceClient({
                         {c.travelTimeMinutes != null ? `${c.travelTimeMinutes}m` : "—"}
                       </td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap">
-                        <strong>{c.totalBlockableRooms || h.blockedRooms}</strong>{" "}
-                        <span className="text-muted-foreground">
-                          ({c.doubleBlockable}/{c.familyBlockable}/{c.suiteBlockable})
-                        </span>
+                        {c.totalBlockableRooms || h.blockedRooms ? (
+                          <>
+                            <strong>{c.totalBlockableRooms || h.blockedRooms}</strong>{" "}
+                            <span className="text-muted-foreground">
+                              ({c.doubleBlockable}/{c.familyBlockable}/{c.suiteBlockable})
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                       </td>
                       <td className="px-2.5 py-2.5 font-mono whitespace-nowrap">
                         {c.doubleOnlineInr > 0 ? formatInr(c.doubleOnlineInr) : "—"} →{" "}
