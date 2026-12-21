@@ -51,19 +51,27 @@ export async function GET(
     );
   }
 
-  const survey = await prisma.survey.findFirst({
-    where: { id, deletedAt: null },
-    include: {
-      subVenues: {
-        where: { deletedAt: null },
-        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  const [survey, linkedHotels] = await Promise.all([
+    prisma.survey.findFirst({
+      where: { id, deletedAt: null },
+      include: {
+        subVenues: {
+          where: { deletedAt: null },
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        },
       },
-      hotels: {
-        where: { deletedAt: null },
-        orderBy: [{ distanceToVenueKm: "asc" }, { name: "asc" }],
+    }),
+    prisma.hotel.findMany({
+      where: {
+        deletedAt: null,
+        OR: [
+          { surveyId: id },
+          { venueLinks: { some: { surveyId: id } } },
+        ],
       },
-    },
-  });
+      orderBy: [{ distanceToVenueKm: "asc" }, { name: "asc" }],
+    }),
+  ]);
 
   if (!survey) {
     return NextResponse.json(
@@ -73,7 +81,7 @@ export async function GET(
   }
 
   const visibleHotels = [];
-  for (const h of survey.hotels) {
+  for (const h of linkedHotels) {
     const ok = await canAccessConfidentialRecord({
       actor,
       entityType: "HOTEL",

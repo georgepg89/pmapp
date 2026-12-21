@@ -39,7 +39,13 @@ export default async function SurveyProfilePage({
         select: { id: true, code: true, name: true },
       }),
       prisma.hotel.count({
-        where: { surveyId: id, deletedAt: null },
+        where: {
+          deletedAt: null,
+          OR: [
+            { surveyId: id },
+            { venueLinks: { some: { surveyId: id } } },
+          ],
+        },
       }),
     ]);
 

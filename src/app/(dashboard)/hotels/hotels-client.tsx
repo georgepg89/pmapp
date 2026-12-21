@@ -50,6 +50,7 @@ interface VenueOption {
 interface HotelRecord {
   id: string;
   surveyId: string | null;
+  surveyIds: string[];
   venueLabel: string | null;
   name: string;
   category: string;
@@ -105,9 +106,13 @@ export function HotelsWorkspaceClient({
   const [search, setSearch] = React.useState("");
   const [showCreate, setShowCreate] = React.useState(false);
 
-  // Quick 4-field Add Hotel state
-  const [newSurveyId, setNewSurveyId] = React.useState<string>(
-    initialVenueId && initialVenueId !== "ALL" ? initialVenueId : venues[0]?.id ?? ""
+  // Quick Add Hotel state (supports linking to one or multiple venues!)
+  const [newSurveyIds, setNewSurveyIds] = React.useState<string[]>(
+    initialVenueId && initialVenueId !== "ALL"
+      ? [initialVenueId]
+      : venues[0]?.id
+        ? [venues[0].id]
+        : []
   );
   const [newName, setNewName] = React.useState("");
   const [newAddress, setNewAddress] = React.useState("");
@@ -121,7 +126,7 @@ export function HotelsWorkspaceClient({
     [hotels, activeHotelId]
   );
 
-  const [draftSurveyId, setDraftSurveyId] = React.useState("");
+  const [draftSurveyIds, setDraftSurveyIds] = React.useState<string[]>([]);
   const [draftName, setDraftName] = React.useState("");
   const [draftAddress, setDraftAddress] = React.useState("");
   const [draftCategory, setDraftCategory] = React.useState("FOUR_STAR");
@@ -137,7 +142,13 @@ export function HotelsWorkspaceClient({
 
   React.useEffect(() => {
     if (activeHotel) {
-      setDraftSurveyId(activeHotel.surveyId ?? "");
+      setDraftSurveyIds(
+        activeHotel.surveyIds.length > 0
+          ? activeHotel.surveyIds
+          : activeHotel.surveyId
+            ? [activeHotel.surveyId]
+            : []
+      );
       setDraftName(activeHotel.name);
       setDraftAddress(activeHotel.address);
       setDraftCategory(activeHotel.category);
@@ -168,8 +179,8 @@ export function HotelsWorkspaceClient({
   const filteredHotels = React.useMemo(() => {
     return enrichedHotels.filter((h) => {
       if (venueFilter !== "ALL") {
-        if (venueFilter === "UNLINKED" && h.surveyId !== null) return false;
-        if (venueFilter !== "UNLINKED" && h.surveyId !== venueFilter) return false;
+        if (venueFilter === "UNLINKED" && h.surveyIds.length > 0) return false;
+        if (venueFilter !== "UNLINKED" && !h.surveyIds.includes(venueFilter)) return false;
       }
       const q = search.trim().toLowerCase();
       if (!q) return true;
@@ -210,7 +221,8 @@ export function HotelsWorkspaceClient({
     setFeedback(null);
 
     const res = await createHotelAction({
-      surveyId: newSurveyId || null,
+      surveyId: newSurveyIds[0] ?? null,
+      surveyIds: newSurveyIds,
       name: newName.trim(),
       category: newCategory,
       area: newAddress.trim().slice(0, 120),
@@ -229,8 +241,12 @@ export function HotelsWorkspaceClient({
     setNewAddress("");
     setShowCreate(false);
     setActiveHotelId(res.data.id);
-    if (newSurveyId && venueFilter !== "ALL" && venueFilter !== newSurveyId) {
-      setVenueFilter(newSurveyId);
+    if (
+      newSurveyIds.length > 0 &&
+      venueFilter !== "ALL" &&
+      !newSurveyIds.includes(venueFilter)
+    ) {
+      setVenueFilter(newSurveyIds[0]!);
     }
     setFeedback({
       type: "ok",
@@ -246,7 +262,8 @@ export function HotelsWorkspaceClient({
 
     const res = await saveHotelInspectionAction({
       hotelId: activeHotel.id,
-      surveyId: draftSurveyId || null,
+      surveyId: draftSurveyIds[0] ?? null,
+      surveyIds: draftSurveyIds,
       name: draftName.trim() || activeHotel.name,
       category: draftCategory,
       area: draftAddress.trim().slice(0, 120),
@@ -333,7 +350,7 @@ export function HotelsWorkspaceClient({
             onClick={() => {
               setActiveHotelId("");
               if (venueFilter !== "ALL" && venueFilter !== "UNLINKED") {
-                setNewSurveyId(venueFilter);
+                setNewSurveyIds([venueFilter]);
               }
               setShowCreate((v) => !v);
             }}
@@ -432,20 +449,40 @@ export function HotelsWorkspaceClient({
           </CardHeader>
           <CardContent>
             <form onSubmit={handleCreateHotel} className="grid gap-3 md:grid-cols-2">
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Proposed Venue (Connected Venue)</label>
-                <select
-                  value={newSurveyId}
-                  onChange={(e) => setNewSurveyId(e.target.value)}
-                  className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
-                >
-                  <option value="">-- Select Proposed Venue --</option>
-                  {venues.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.referenceNo} — {v.title} ({v.locationName})
-                    </option>
-                  ))}
-                </select>
+              <div className="space-y-1.5 md:col-span-2">
+                <label className="text-xs font-medium">
+                  Connected Venues (Select one or multiple proposed venues)
+                </label>
+                {venues.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No venues added yet.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {venues.map((v) => {
+                      const selected = newSurveyIds.includes(v.id);
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() =>
+                            setNewSurveyIds((prev) =>
+                              prev.includes(v.id)
+                                ? prev.filter((id) => id !== v.id)
+                                : [...prev, v.id]
+                            )
+                          }
+                          className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                            selected
+                              ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                              : "border-border bg-card text-foreground hover:bg-accent"
+                          }`}
+                        >
+                          {selected ? "✓ " : ""}
+                          {v.title} ({v.locationName})
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1">
@@ -499,25 +536,7 @@ export function HotelsWorkspaceClient({
         <div className="space-y-4">
           <div className="sticky top-14 z-20 rounded-lg border border-blue-300 bg-card/95 p-3.5 shadow-sm backdrop-blur">
             <div className="grid gap-2.5 md:grid-cols-12 md:items-center">
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 md:col-span-8">
-                <select
-                  disabled={!canEdit}
-                  value={draftSurveyId}
-                  onChange={(e) => {
-                    setDraftSurveyId(e.target.value);
-                    setIsDirty(true);
-                  }}
-                  className="h-8 rounded-md border border-input bg-card px-2 text-xs font-medium"
-                  title="Linked Proposed Venue"
-                >
-                  <option value="">No Venue Linked</option>
-                  {venues.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      Venue: {v.title}
-                    </option>
-                  ))}
-                </select>
-
+              <div className="grid gap-2 sm:grid-cols-3 md:col-span-8">
                 <Input
                   disabled={!canEdit}
                   value={draftName}
@@ -590,6 +609,38 @@ export function HotelsWorkspaceClient({
                   <X className="h-4 w-4" /> Close
                 </Button>
               </div>
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                Linked Venues:
+              </span>
+              {venues.map((v) => {
+                const selected = draftSurveyIds.includes(v.id);
+                return (
+                  <button
+                    key={`draft-venue-${v.id}`}
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => {
+                      setDraftSurveyIds((prev) =>
+                        prev.includes(v.id)
+                          ? prev.filter((id) => id !== v.id)
+                          : [...prev, v.id]
+                      );
+                      setIsDirty(true);
+                    }}
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-60 ${
+                      selected
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground"
+                    }`}
+                  >
+                    {selected ? "✓ " : "+ "}
+                    {v.title}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">

@@ -57,6 +57,11 @@ export async function listAuthorizedHotels(actor: AuthenticatedActor) {
       orderBy: [{ updatedAt: "desc" }, { name: "asc" }],
       include: {
         survey: { select: { id: true, referenceNo: true, title: true } },
+        venueLinks: {
+          include: {
+            survey: { select: { id: true, referenceNo: true, title: true } },
+          },
+        },
         createdBy: { select: { fullName: true } },
         inspectedBy: { select: { fullName: true } },
       },
@@ -148,6 +153,7 @@ export async function createHotel(
   actor: AuthenticatedActor,
   input: {
     surveyId?: string | null;
+    surveyIds?: string[];
     name: string;
     category: HotelCategory;
     area: string;
@@ -183,7 +189,13 @@ export async function createHotel(
     );
   }
 
-  const normalizedSurveyId = input.surveyId ? input.surveyId : null;
+  const effectiveSurveyIds = Array.from(
+    new Set([
+      ...(input.surveyIds ?? []),
+      ...(input.surveyId ? [input.surveyId] : []),
+    ])
+  );
+  const normalizedSurveyId = effectiveSurveyIds[0] ?? null;
 
   return prisma.$transaction(async (tx) => {
     const hotel = await tx.hotel.create({
@@ -219,6 +231,16 @@ export async function createHotel(
         createdById: actor.userId,
       },
     });
+
+    if (effectiveSurveyIds.length > 0) {
+      await tx.hotelVenueLink.createMany({
+        data: effectiveSurveyIds.map((surveyId) => ({
+          hotelId: hotel.id,
+          surveyId,
+        })),
+        skipDuplicates: true,
+      });
+    }
 
     await recordActivityLog(
       {
@@ -334,6 +356,7 @@ export async function saveHotelInspection(
   input: {
     hotelId: string;
     surveyId?: string | null;
+    surveyIds?: string[];
     name: string;
     category: HotelCategory;
     area?: string;
@@ -373,9 +396,27 @@ export async function saveHotelInspection(
     throw new AuthorizationError("Hotel record not found.", "NOT_FOUND");
   }
 
-  const normalizedSurveyId = input.surveyId ? input.surveyId : null;
+  const effectiveSurveyIds =
+    input.surveyIds !== undefined
+      ? Array.from(new Set(input.surveyIds))
+      : input.surveyId
+        ? [input.surveyId]
+        : [];
+  const normalizedSurveyId = effectiveSurveyIds[0] ?? null;
 
   const summary = await prisma.$transaction(async (tx) => {
+    // Sync multi-venue links
+    await tx.hotelVenueLink.deleteMany({ where: { hotelId: existing.id } });
+    if (effectiveSurveyIds.length > 0) {
+      await tx.hotelVenueLink.createMany({
+        data: effectiveSurveyIds.map((surveyId) => ({
+          hotelId: existing.id,
+          surveyId,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
     // Read latest hotel responses inside the transaction and merge field-by-field so concurrent edits
     // by different team members on different sections never overwrite each other.
     const latest = await tx.hotel.findUnique({

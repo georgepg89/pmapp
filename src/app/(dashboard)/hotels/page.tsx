@@ -39,27 +39,49 @@ export default async function HotelsPage({
         title: v.title,
         locationName: v.locationName,
       }))}
-      hotels={hotels.map((h) => ({
-        id: h.id,
-        surveyId: h.surveyId,
-        venueLabel: h.survey ? `${h.survey.referenceNo} — ${h.survey.title}` : null,
-        name: h.name,
-        category: h.category,
-        area: h.area,
-        address: h.address,
-        distanceToVenueKm: h.distanceToVenueKm ? h.distanceToVenueKm.toString() : null,
-        travelTimeMinutes: h.travelTimeMinutes,
-        totalRooms: h.totalRooms,
-        blockedRooms: h.blockedRooms,
-        ratePerNight: h.ratePerNight.toFixed(2),
-        status: h.status,
-        inspectionResponses:
-          (h.inspectionResponses as HotelChecklistResponsesMap | null) ?? {},
-        createdByName: h.createdBy.fullName,
-        inspectedByName: h.inspectedBy?.fullName ?? null,
-        inspectedAt: h.inspectedAt ? h.inspectedAt.toISOString() : null,
-        canDelete: canActorDeleteHotel(actor, { createdById: h.createdById }),
-      }))}
+      hotels={hotels.map((h) => {
+        const linkedVenuesMap = new Map<string, string>();
+        for (const link of h.venueLinks) {
+          linkedVenuesMap.set(
+            link.survey.id,
+            `${link.survey.referenceNo} — ${link.survey.title}`
+          );
+        }
+        if (h.survey && !linkedVenuesMap.has(h.survey.id)) {
+          linkedVenuesMap.set(
+            h.survey.id,
+            `${h.survey.referenceNo} — ${h.survey.title}`
+          );
+        }
+        const surveyIds = Array.from(linkedVenuesMap.keys());
+        const venueLabel =
+          linkedVenuesMap.size > 0
+            ? Array.from(linkedVenuesMap.values()).join(" • ")
+            : null;
+
+        return {
+          id: h.id,
+          surveyId: h.surveyId,
+          surveyIds,
+          venueLabel,
+          name: h.name,
+          category: h.category,
+          area: h.area,
+          address: h.address,
+          distanceToVenueKm: h.distanceToVenueKm ? h.distanceToVenueKm.toString() : null,
+          travelTimeMinutes: h.travelTimeMinutes,
+          totalRooms: h.totalRooms,
+          blockedRooms: h.blockedRooms,
+          ratePerNight: h.ratePerNight.toFixed(2),
+          status: h.status,
+          inspectionResponses:
+            (h.inspectionResponses as HotelChecklistResponsesMap | null) ?? {},
+          createdByName: h.createdBy.fullName,
+          inspectedByName: h.inspectedBy?.fullName ?? null,
+          inspectedAt: h.inspectedAt ? h.inspectedAt.toISOString() : null,
+          canDelete: canActorDeleteHotel(actor, { createdById: h.createdById }),
+        };
+      })}
     />
   );
 }

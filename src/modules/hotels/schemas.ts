@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export const createHotelSchema = z.object({
   surveyId: z.string().uuid().optional().nullable().or(z.literal("")),
+  surveyIds: z.array(z.string().uuid()).max(50).optional(),
   name: z.string().trim().min(2, "Hotel name is required").max(200),
   category: z.nativeEnum(HotelCategory).default("FOUR_STAR"),
   area: z.string().trim().max(150).default("Kochi"),
@@ -45,6 +46,7 @@ const hotelAnswerSchema = z.object({
 export const saveHotelInspectionSchema = z.object({
   hotelId: z.string().uuid(),
   surveyId: z.string().uuid().optional().nullable().or(z.literal("")),
+  surveyIds: z.array(z.string().uuid()).max(50).optional(),
   name: z.string().trim().min(2, "Hotel name is required").max(200),
   category: z.nativeEnum(HotelCategory),
   area: z.string().trim().max(150).optional().or(z.literal("")),
