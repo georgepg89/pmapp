@@ -38,6 +38,7 @@ import {
   formatIndianFigures,
   formatInr,
   formatInrScaleHint,
+  sanitizeNumericRangeInput,
 } from "@/modules/surveys/sub-venue-spec";
 
 interface VenueOption {
@@ -1213,13 +1214,17 @@ function HotelQuestionField({
           {question.inputType === "number" && (
             <div className="flex items-center gap-2">
               <Input
-                type="number"
-                step="any"
-                min={0}
+                type="text"
                 disabled={!canEdit}
-                placeholder={question.placeholder ?? "0"}
+                placeholder={
+                  question.placeholder
+                    ? `${question.placeholder} (or range e.g. 600-650)`
+                    : "e.g. 600 or 600-650"
+                }
                 value={String(rawVal)}
-                onChange={(e) => onChange({ value: e.target.value })}
+                onChange={(e) =>
+                  onChange({ value: sanitizeNumericRangeInput(e.target.value, true) })
+                }
                 className="font-mono"
               />
               {question.unit && (
@@ -1242,12 +1247,11 @@ function HotelQuestionField({
                   </span>
                   <Input
                     type="text"
-                    inputMode="numeric"
                     disabled={!canEdit}
-                    placeholder="0"
+                    placeholder="e.g. 5,000 or 5,000-5,500"
                     value={formatIndianFigures(rawVal)}
                     onChange={(e) =>
-                      onChange({ value: e.target.value.replace(/[^0-9]/g, "") })
+                      onChange({ value: sanitizeNumericRangeInput(e.target.value, false) })
                     }
                     className="pl-7 font-mono"
                   />
@@ -1269,13 +1273,12 @@ function HotelQuestionField({
                   </span>
                   <Input
                     type="text"
-                    inputMode="numeric"
                     disabled={!canEdit}
-                    placeholder="0"
+                    placeholder="e.g. 4,500 or 4,500-5,000"
                     value={formatIndianFigures(secVal)}
                     onChange={(e) =>
                       onChange({
-                        secondaryValue: e.target.value.replace(/[^0-9]/g, ""),
+                        secondaryValue: sanitizeNumericRangeInput(e.target.value, false),
                       })
                     }
                     className="pl-7 font-mono font-semibold"

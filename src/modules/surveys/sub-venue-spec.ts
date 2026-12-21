@@ -1438,12 +1438,44 @@ export function getSectionsForSubVenueType(type: SubVenueTypeCode): SubVenueSect
   return type === "OUTDOOR" ? OUTDOOR_SECTIONS : INDOOR_EXHIBITION_SECTIONS;
 }
 
-export function parseDigitsNumber(val: string | number | null | undefined): number {
-  if (val === null || val === undefined || val === "") return 0;
-  const cleaned = String(val).replace(/[^0-9.]/g, "").trim();
+/**
+ * Sanitizes a user-typed numeric or numeric-range string (e.g. "600", "600-650", "4.5-5.5")
+ * while keeping at most one hyphen so users can enter either a fixed number or a range.
+ */
+export function sanitizeNumericRangeInput(raw: string, allowDecimal = true): string {
+  const allowedPattern = allowDecimal ? /[^0-9.-]/g : /[^0-9-]/g;
+  const stripped = raw.replace(allowedPattern, "");
+  const dashIdx = stripped.indexOf("-");
+  if (dashIdx === -1) return stripped;
+  const left = stripped.slice(0, dashIdx);
+  const right = stripped.slice(dashIdx + 1).replace(/-/g, "");
+  return `${left}-${right}`;
+}
+
+function parseSinglePositiveNumber(raw: string): number {
+  const cleaned = raw.replace(/[^0-9.]/g, "").trim();
   if (!cleaned) return 0;
   const num = Number(cleaned);
   return Number.isFinite(num) && num >= 0 ? num : 0;
+}
+
+export function parseDigitsNumber(val: string | number | null | undefined): number {
+  if (val === null || val === undefined || val === "") return 0;
+  const str = String(val).trim();
+  if (!str) return 0;
+
+  // Support numeric ranges like "600-650", "600 - 650", or "12,00,000-15,00,000"
+  if (str.includes("-")) {
+    const [leftRaw = "", rightRaw = ""] = str.split("-", 2);
+    const left = parseSinglePositiveNumber(leftRaw);
+    const right = parseSinglePositiveNumber(rightRaw);
+    if (left > 0 && right > 0) {
+      return Math.round(((left + right) / 2) * 100) / 100;
+    }
+    return left > 0 ? left : right;
+  }
+
+  return parseSinglePositiveNumber(str);
 }
 
 export interface SubVenueComputedTotals {
@@ -1650,21 +1682,28 @@ export function formatInr(amount: number | string | null | undefined): string {
  * Formats a raw numeric value as standard Indian comma-separated figures (e.g. "15,00,000")
  * for display inside ₹ Figures input boxes.
  */
-export function formatIndianFigures(val: string | number | null | undefined): string {
-  if (val === null || val === undefined || val === "") return "";
-  const cleaned = String(val).replace(/[^0-9]/g, "");
+function formatSingleIndianInt(raw: string): string {
+  const cleaned = raw.replace(/[^0-9]/g, "");
   if (!cleaned) return "";
   const num = Number(cleaned);
   if (!Number.isFinite(num)) return "";
   return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(num);
 }
 
-/**
- * Short human-readable Indian scale helper (e.g. "15.00 Lakh" or "1.25 Crore")
- * shown beneath ₹ figure inputs so field inspectors never mis-type zeros.
- */
-export function formatInrScaleHint(val: string | number | null | undefined): string | null {
-  const num = parseDigitsNumber(val);
+export function formatIndianFigures(val: string | number | null | undefined): string {
+  if (val === null || val === undefined || val === "") return "";
+  const str = String(val);
+  if (str.includes("-")) {
+    const dashIdx = str.indexOf("-");
+    const leftFmt = formatSingleIndianInt(str.slice(0, dashIdx));
+    const rightRaw = str.slice(dashIdx + 1).replace(/-/g, "");
+    const rightFmt = formatSingleIndianInt(rightRaw);
+    return `${leftFmt}-${rightFmt}`;
+  }
+  return formatSingleIndianInt(str);
+}
+
+function formatSingleInrScale(num: number): string | null {
   if (num <= 0) return null;
   if (num >= 10000000) {
     return `₹ ${(num / 10000000).toFixed(2)} Crore`;
@@ -1673,4 +1712,23 @@ export function formatInrScaleHint(val: string | number | null | undefined): str
     return `₹ ${(num / 100000).toFixed(2)} Lakh`;
   }
   return `₹ ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(num)}`;
+}
+
+/**
+ * Short human-readable Indian scale helper (e.g. "15.00 Lakh" or "12.00 Lakh – 15.00 Lakh")
+ * shown beneath ₹ figure inputs so field inspectors never mis-type zeros.
+ */
+export function formatInrScaleHint(val: string | number | null | undefined): string | null {
+  if (val === null || val === undefined || val === "") return null;
+  const str = String(val).trim();
+  if (str.includes("-")) {
+    const [leftRaw = "", rightRaw = ""] = str.split("-", 2);
+    const left = parseSinglePositiveNumber(leftRaw);
+    const right = parseSinglePositiveNumber(rightRaw);
+    const leftHint = formatSingleInrScale(left);
+    const rightHint = formatSingleInrScale(right);
+    if (leftHint && rightHint) return `${leftHint} – ${rightHint}`;
+    return leftHint ?? rightHint;
+  }
+  return formatSingleInrScale(parseSinglePositiveNumber(str));
 }

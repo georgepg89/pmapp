@@ -35,6 +35,7 @@ import {
   formatIndianFigures,
   formatInr,
   formatInrScaleHint,
+  sanitizeNumericRangeInput,
   getSectionsForSubVenueType,
   SUB_VENUE_TYPE_LABELS,
   type SubVenueQuestion,
@@ -1260,13 +1261,11 @@ function InrFiguresInput({
         </span>
         <Input
           type="text"
-          inputMode="numeric"
           disabled={disabled}
-          placeholder={placeholder}
+          placeholder={placeholder ?? "e.g. 50000 or 50000-60000"}
           value={formatted}
           onChange={(e) => {
-            const digitsOnly = e.target.value.replace(/[^0-9]/g, "");
-            onChange(digitsOnly);
+            onChange(sanitizeNumericRangeInput(e.target.value, false));
           }}
           className="pl-7 font-mono font-medium"
         />
@@ -1365,13 +1364,11 @@ function SubVenueQuestionField({
               <div className="flex items-center gap-2">
                 <Input
                   type="text"
-                  inputMode="numeric"
                   disabled={!canEdit}
-                  placeholder={question.placeholder ?? "0"}
+                  placeholder={question.placeholder ? `${question.placeholder} (or range)` : "e.g. 600 or 600-650"}
                   value={formatIndianFigures(rawVal)}
                   onChange={(e) => {
-                    const digits = e.target.value.replace(/[^0-9]/g, "");
-                    onChange({ value: digits });
+                    onChange({ value: sanitizeNumericRangeInput(e.target.value, false) });
                   }}
                   className="font-mono"
                 />

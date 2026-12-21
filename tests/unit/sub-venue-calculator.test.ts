@@ -5,6 +5,8 @@ import {
   formatIndianFigures,
   formatInr,
   formatInrScaleHint,
+  parseDigitsNumber,
+  sanitizeNumericRangeInput,
 } from "@/modules/surveys/sub-venue-spec";
 
 describe("Sub-Venue Field Checklist & INR Combination Calculator", () => {
@@ -122,5 +124,26 @@ describe("Sub-Venue Field Checklist & INR Combination Calculator", () => {
     expect(totals.quotedRentalInr).toBe(1000000);
     expect(totals.additionalCostInr).toBe(420000);
     expect(totals.totalEstimatedCostInr).toBe(1420000);
+  });
+
+  it("supports numeric ranges like 600-650 and 12,00,000-15,00,000 without concatenating digits", () => {
+    expect(sanitizeNumericRangeInput("600-650", false)).toBe("600-650");
+    expect(sanitizeNumericRangeInput("600-650-700", false)).toBe("600-650700");
+    expect(formatIndianFigures("600-650")).toBe("600-650");
+    expect(formatIndianFigures("600-")).toBe("600-");
+    expect(formatIndianFigures("5000-5500")).toBe("5,000-5,500");
+    expect(formatIndianFigures("1200000-1500000")).toBe("12,00,000-15,00,000");
+    expect(formatInrScaleHint("1200000-1500000")).toBe("₹ 12.00 Lakh – ₹ 15.00 Lakh");
+
+    expect(parseDigitsNumber("600-650")).toBe(625);
+    expect(parseDigitsNumber("600-")).toBe(600);
+    expect(parseDigitsNumber("12,00,000-15,00,000")).toBe(1350000);
+
+    const totals = computeSubVenueTotals("INDOOR_HALL", {
+      seatingCapacity: { value: "600-650" },
+      quotedRentalInr: { value: "1200000-1500000" },
+    });
+    expect(totals.seatingCapacity).toBe(625);
+    expect(totals.quotedRentalInr).toBe(1350000);
   });
 });
