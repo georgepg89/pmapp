@@ -29,6 +29,7 @@ export const postTaskUpdateSchema = z.object({
 export const addTaskCommentSchema = z.object({
   taskId: z.string().uuid(),
   parentCommentId: z.string().uuid().optional().nullable(),
+  targetUserId: z.string().uuid().optional().nullable().or(z.literal("")),
   body: z.string().trim().min(1, "Comment cannot be empty").max(3000),
   isClarificationRequest: z.boolean().default(false),
   confidentiality: z.nativeEnum(ConfidentialityLevel).default("INTERNAL"),

@@ -465,6 +465,7 @@ export async function addTaskComment(
   input: {
     taskId: string;
     parentCommentId?: string | null;
+    targetUserId?: string | null;
     body: string;
     isClarificationRequest: boolean;
     confidentiality: ConfidentialityLevel;
@@ -472,15 +473,29 @@ export async function addTaskComment(
   meta: RequestMetadata
 ) {
   const existing = await assertCanAccessTask(actor, input.taskId, "edit");
+  const normalizedTargetUserId = input.targetUserId ? input.targetUserId : null;
 
-  const { comment, pushRecipients, effectiveConfidentiality } = await prisma.$transaction(
-    async (tx) => {
+  const { comment, pushRecipients, effectiveConfidentiality, targetName } =
+    await prisma.$transaction(async (tx) => {
+      let directedUser: { id: string; fullName: string } | null = null;
+      if (normalizedTargetUserId) {
+        directedUser = await tx.user.findFirst({
+          where: { id: normalizedTargetUserId, isActive: true },
+          select: { id: true, fullName: true },
+        });
+      }
+
+      const finalBody =
+        directedUser && !input.body.startsWith(`@${directedUser.fullName}`)
+          ? `@${directedUser.fullName}: ${input.body}`
+          : input.body;
+
       const createdComment = await tx.taskComment.create({
         data: {
           taskId: input.taskId,
           parentCommentId: input.parentCommentId ?? null,
           authorId: actor.userId,
-          body: input.body,
+          body: finalBody,
           isClarificationRequest: input.isClarificationRequest,
           confidentiality: input.confidentiality,
         },
@@ -496,36 +511,63 @@ export async function addTaskComment(
           entityId: createdComment.id,
           ipAddress: meta.ipAddress,
           userAgent: meta.userAgent,
-          metadata: { taskId: input.taskId },
+          metadata: {
+            taskId: input.taskId,
+            targetUserId: directedUser?.id ?? null,
+            targetUserName: directedUser?.fullName ?? null,
+          },
         },
         tx
       );
 
-      // Always alert ICC, ICCA, task creator, and assignees when a user posts a query/comment on their task
-      const coordinators = await tx.user.findMany({
-        where: {
-          isActive: true,
-          rolesAssigned: {
-            some: {
-              role: {
-                code: {
-                  in: input.isClarificationRequest
-                    ? ["ICC", "ICCA", "SUPER_ADMIN"]
-                    : ["ICC", "ICCA"],
+      const recipientIds = new Set<string>();
+
+      if (directedUser) {
+        // Directed to a particular user: notify that specific user directly
+        recipientIds.add(directedUser.id);
+        // If also flagged as urgent assistance, alert ICC / ICCA / ADMIN too
+        if (input.isClarificationRequest) {
+          const coordinators = await tx.user.findMany({
+            where: {
+              isActive: true,
+              rolesAssigned: {
+                some: {
+                  role: {
+                    code: { in: ["ICC", "ICCA", "SUPER_ADMIN"] },
+                    isActive: true,
+                  },
                 },
-                isActive: true,
+              },
+            },
+            select: { id: true },
+          });
+          for (const c of coordinators) recipientIds.add(c.id);
+        }
+      } else {
+        // Default: alert ICC, ICCA, task creator, and assignees
+        const coordinators = await tx.user.findMany({
+          where: {
+            isActive: true,
+            rolesAssigned: {
+              some: {
+                role: {
+                  code: {
+                    in: input.isClarificationRequest
+                      ? ["ICC", "ICCA", "SUPER_ADMIN"]
+                      : ["ICC", "ICCA"],
+                  },
+                  isActive: true,
+                },
               },
             },
           },
-        },
-        select: { id: true },
-      });
+          select: { id: true },
+        });
+        recipientIds.add(existing.createdById);
+        for (const a of existing.assignments) recipientIds.add(a.userId);
+        for (const c of coordinators) recipientIds.add(c.id);
+      }
 
-      const recipientIds = new Set<string>([
-        existing.createdById,
-        ...existing.assignments.map((a) => a.userId),
-        ...coordinators.map((c) => c.id),
-      ]);
       recipientIds.delete(actor.userId);
 
       const isRestricted =
@@ -543,14 +585,16 @@ export async function addTaskComment(
               ? input.isClarificationRequest
                 ? "Confidential task query requires assistance"
                 : "New comment on confidential task"
-              : input.isClarificationRequest
-                ? `Task Query / Assistance Needed: ${existing.referenceNo}`
-                : `Task Query / Discussion: ${existing.referenceNo}`,
+              : directedUser && recipientId === directedUser.id
+                ? `Direct Task Query from ${actor.fullName}: ${existing.referenceNo}`
+                : input.isClarificationRequest
+                  ? `Task Query / Assistance Needed: ${existing.referenceNo}`
+                  : `Task Query / Discussion: ${existing.referenceNo}`,
             message: isRestricted
               ? `${actor.fullName} posted a query on a confidential task. Sign in to assist.`
               : input.isClarificationRequest
                 ? `${actor.fullName} requested assistance on "${existing.title}": ${input.body.slice(0, 160)}`
-                : `${actor.fullName} posted on "${existing.title}": ${input.body.slice(0, 160)}`,
+                : `${actor.fullName} on "${existing.title}": ${input.body.slice(0, 160)}`,
             entityType: "TASK",
             entityId: existing.id,
             actionUrl: `/tasks/${existing.id}`,
@@ -566,15 +610,17 @@ export async function addTaskComment(
         effectiveConfidentiality: isRestricted
           ? ("CONFIDENTIAL" as ConfidentialityLevel)
           : existing.confidentiality,
+        targetName: directedUser?.fullName ?? null,
       };
-    }
-  );
+    });
 
   if (pushRecipients.length > 0) {
     await sendPushToUsers(pushRecipients, {
-      title: input.isClarificationRequest
-        ? `Task Query / Help Needed: ${existing.referenceNo}`
-        : `Task Query: ${existing.referenceNo}`,
+      title: targetName
+        ? `Query for ${targetName}: ${existing.referenceNo}`
+        : input.isClarificationRequest
+          ? `Task Query / Help Needed: ${existing.referenceNo}`
+          : `Task Query: ${existing.referenceNo}`,
       body: `${actor.fullName} on "${existing.title}": ${input.body.slice(0, 160)}`,
       url: `/tasks/${existing.id}`,
       tag: `task-query-${existing.id}`,

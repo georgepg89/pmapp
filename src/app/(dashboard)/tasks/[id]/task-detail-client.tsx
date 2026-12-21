@@ -19,6 +19,7 @@ import {
 export function TaskDetailClient({
   task,
   permissions,
+  teamMembers = [],
   canEdit = false,
   canReopen = false,
   canDelete = false,
@@ -53,6 +54,7 @@ export function TaskDetailClient({
     }>;
   };
   permissions: string[];
+  teamMembers?: Array<{ id: string; fullName: string; roleLabel: string }>;
   canEdit?: boolean;
   canReopen?: boolean;
   canDelete?: boolean;
@@ -64,6 +66,7 @@ export function TaskDetailClient({
   const [progressPercent, setProgressPercent] = React.useState("");
   const [summary, setSummary] = React.useState("");
   const [commentBody, setCommentBody] = React.useState("");
+  const [targetUserId, setTargetUserId] = React.useState("");
   const [isClarification, setIsClarification] = React.useState(false);
   const [reopenReason, setReopenReason] = React.useState("");
   const [deleting, setDeleting] = React.useState(false);
@@ -94,6 +97,7 @@ export function TaskDetailClient({
     setFeedback(null);
     const res = await addTaskCommentAction({
       taskId: task.id,
+      targetUserId: targetUserId || null,
       body: commentBody,
       isClarificationRequest: isClarification,
       confidentiality: task.confidentiality,
@@ -102,13 +106,17 @@ export function TaskDetailClient({
       setFeedback({ type: "err", text: res.error.message });
       return;
     }
+    const targetPerson = teamMembers.find((m) => m.id === targetUserId);
     setCommentBody("");
+    setTargetUserId("");
     setIsClarification(false);
     setFeedback({
       type: "ok",
-      text: isClarification
-        ? "Urgent query posted — ICC, ICCA & ADMIN have been alerted to assist."
-        : "Query/comment posted — ICC, ICCA and task members have been notified.",
+      text: targetPerson
+        ? `Query/comment sent directly to ${targetPerson.fullName}${isClarification ? " (and ICC, ICCA & ADMIN)" : ""}.`
+        : isClarification
+          ? "Urgent query posted — ICC, ICCA & ADMIN have been alerted to assist."
+          : "Query/comment posted — ICC, ICCA and task members have been notified.",
     });
     router.refresh();
   }
@@ -302,17 +310,43 @@ export function TaskDetailClient({
           <CardHeader>
             <CardTitle>Task Queries, Discussions &amp; ICC/ICCA Help</CardTitle>
             <CardDescription>
-              Any query or comment posted here automatically alerts ICC &amp; ICCA so they can assist.
+              Send a query to a specific team member or leave it on default to alert task members, ICC &amp; ICCA.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {canEdit && (
-              <form onSubmit={handleComment} className="space-y-2">
+              <form onSubmit={handleComment} className="space-y-2.5">
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                  <label
+                    htmlFor="comment-target-user"
+                    className="shrink-0 text-xs font-medium text-muted-foreground"
+                  >
+                    Send / Notify:
+                  </label>
+                  <select
+                    id="comment-target-user"
+                    className="h-8 w-full rounded-md border border-input bg-card px-2 text-xs sm:max-w-xs"
+                    value={targetUserId}
+                    onChange={(e) => setTargetUserId(e.target.value)}
+                  >
+                    <option value="">All Task Members + ICC &amp; ICCA (Default)</option>
+                    {teamMembers.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.fullName}
+                        {m.roleLabel ? ` (${m.roleLabel})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <textarea
                   required
                   rows={2}
                   className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm"
-                  placeholder="Ask a query about this task or post an update (ICC & ICCA will be alerted)..."
+                  placeholder={
+                    targetUserId
+                      ? "Write your question or message for the selected user..."
+                      : "Ask a query about this task or post an update (ICC & ICCA will be alerted)..."
+                  }
                   value={commentBody}
                   onChange={(e) => setCommentBody(e.target.value)}
                 />

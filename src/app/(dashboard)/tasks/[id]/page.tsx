@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
+import { prisma } from "@/lib/db/prisma";
 import {
   canActorDeleteTask,
   canActorReopenTask,
@@ -16,13 +17,29 @@ export default async function TaskDetailPage({
   const { id } = await params;
 
   try {
-    const task = await getTaskDetail(actor, id);
+    const [task, teamMembers] = await Promise.all([
+      getTaskDetail(actor, id),
+      prisma.user.findMany({
+        where: { isActive: true, id: { not: actor.userId } },
+        orderBy: { fullName: "asc" },
+        select: {
+          id: true,
+          fullName: true,
+          rolesAssigned: { include: { role: { select: { name: true } } } },
+        },
+      }),
+    ]);
     return (
       <TaskDetailClient
         permissions={Array.from(actor.permissions)}
         canEdit={task.canEdit}
         canReopen={canActorReopenTask(actor, task)}
         canDelete={canActorDeleteTask(actor, task)}
+        teamMembers={teamMembers.map((m) => ({
+          id: m.id,
+          fullName: m.fullName,
+          roleLabel: m.rolesAssigned.map((r) => r.role.name).join(", "),
+        }))}
         task={{
           id: task.id,
           referenceNo: task.referenceNo,
