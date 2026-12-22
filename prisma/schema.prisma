@@ -258,6 +258,7 @@ model User {
   notificationDeliveries      NotificationDeliveryLog[]
   pushSubscriptions           PushSubscription[]
   scheduleEntriesCreated      TeamScheduleEntry[]        @relation("ScheduleCreator")
+  scheduleEntriesCompleted    TeamScheduleEntry[]        @relation("ScheduleCompleter")
   scheduleParticipations      ScheduleParticipant[]      @relation("ScheduleParticipantUser")
   scheduleComments            ScheduleComment[]          @relation("ScheduleCommentAuthor")
   activityLogs                ActivityLog[]
@@ -1196,14 +1197,18 @@ model TeamScheduleEntry {
   startAt     DateTime
   endAt       DateTime?
   notes       String?           @db.Text
-  surveyId    String?           @db.Uuid
-  createdById String            @db.Uuid
-  deletedAt   DateTime?
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  surveyId      String?           @db.Uuid
+  createdById   String            @db.Uuid
+  completedAt   DateTime?
+  completedById String?           @db.Uuid
+  followUpNotes String?           @db.Text
+  deletedAt     DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
 
   survey       Survey?               @relation(fields: [surveyId], references: [id], onDelete: SetNull)
   createdBy    User                  @relation("ScheduleCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  completedBy  User?                 @relation("ScheduleCompleter", fields: [completedById], references: [id], onDelete: SetNull)
   participants ScheduleParticipant[]
   comments     ScheduleComment[]
 

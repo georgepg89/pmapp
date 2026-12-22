@@ -27,12 +27,27 @@ export function canActorDeleteSchedule(
   );
 }
 
+export function canActorCompleteSchedule(
+  actor: AuthenticatedActor,
+  entry: { createdById: string; participantUserIds: string[] }
+): boolean {
+  return (
+    hasRole(actor, "SUPER_ADMIN") ||
+    hasRole(actor, "ADMIN") ||
+    hasRole(actor, "ICC") ||
+    hasRole(actor, "ICCA") ||
+    entry.createdById === actor.userId ||
+    entry.participantUserIds.includes(actor.userId)
+  );
+}
+
 export async function listTeamScheduleEntries() {
   return prisma.teamScheduleEntry.findMany({
     where: { deletedAt: null },
     orderBy: [{ startAt: "asc" }],
     include: {
       createdBy: { select: { id: true, fullName: true, loginId: true } },
+      completedBy: { select: { id: true, fullName: true, loginId: true } },
       survey: { select: { id: true, referenceNo: true, title: true } },
       participants: {
         orderBy: { createdAt: "asc" },
@@ -468,6 +483,145 @@ export async function addScheduleComment(
   }
 
   return created;
+}
+
+export async function completeScheduleEntry(
+  actor: AuthenticatedActor,
+  input: {
+    scheduleId: string;
+    followUpNotes?: string;
+  },
+  meta: RequestMetadata
+) {
+  const existing = await prisma.teamScheduleEntry.findFirst({
+    where: { id: input.scheduleId, deletedAt: null },
+    include: {
+      participants: { select: { userId: true } },
+    },
+  });
+
+  if (!existing) {
+    throw new DomainNotFoundError("Appointment not found.");
+  }
+
+  const participantUserIds = existing.participants.map((p) => p.userId);
+  if (!canActorCompleteSchedule(actor, { createdById: existing.createdById, participantUserIds })) {
+    throw new AuthorizationError(
+      "Only the organizer, invited participants, or ADMIN/ICC/ICCA can mark this schedule completed.",
+      "FORBIDDEN"
+    );
+  }
+
+  const notesText = input.followUpNotes?.trim() || null;
+  const wasAlreadyCompleted = existing.completedAt !== null;
+  const recipientSet = new Set<string>([existing.createdById, ...participantUserIds]);
+  recipientSet.delete(actor.userId);
+  const recipientIds = Array.from(recipientSet);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.teamScheduleEntry.update({
+      where: { id: existing.id },
+      data: {
+        completedAt: existing.completedAt ?? new Date(),
+        completedById: existing.completedById ?? actor.userId,
+        followUpNotes: notesText,
+      },
+    });
+
+    if (recipientIds.length > 0) {
+      await tx.notification.createMany({
+        data: recipientIds.map((recipientId) => ({
+          recipientId,
+          type: "SCHEDULE_COMPLETED",
+          title: wasAlreadyCompleted
+            ? `Follow-Up Notes Updated: ${existing.title}`
+            : `Schedule Completed: ${existing.title}`,
+          message: notesText
+            ? `${actor.fullName} ${wasAlreadyCompleted ? "updated follow-up notes" : "closed"} "${existing.title}" — Follow-up: ${notesText.slice(0, 160)}`
+            : `${actor.fullName} marked "${existing.title}" as Completed.`,
+          entityType: "SCHEDULE",
+          entityId: existing.id,
+          actionUrl: "/schedule",
+          dedupeKey: `schedule-done:${existing.id}:${recipientId}:${Date.now()}`,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: wasAlreadyCompleted ? "SCHEDULE_FOLLOWUP_UPDATED" : "SCHEDULE_COMPLETED",
+        entityType: "TeamScheduleEntry",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: {
+          title: existing.title,
+          hasFollowUpNotes: Boolean(notesText),
+        },
+      },
+      tx
+    );
+  });
+
+  if (recipientIds.length > 0) {
+    await sendPushToUsers(recipientIds, {
+      title: wasAlreadyCompleted
+        ? `Follow-Up Updated: ${existing.title}`
+        : `Completed: ${existing.title}`,
+      body: notesText
+        ? `${actor.fullName}: ${notesText.slice(0, 160)}`
+        : `${actor.fullName} marked this schedule completed.`,
+      url: "/schedule",
+      tag: `schedule-done-${existing.id}`,
+      confidentiality: "INTERNAL",
+    }).catch(() => {});
+  }
+}
+
+export async function reopenScheduleEntry(
+  actor: AuthenticatedActor,
+  scheduleId: string,
+  meta: RequestMetadata
+) {
+  const existing = await prisma.teamScheduleEntry.findFirst({
+    where: { id: scheduleId, deletedAt: null },
+  });
+
+  if (!existing) {
+    throw new DomainNotFoundError("Appointment not found.");
+  }
+
+  if (!canActorDeleteSchedule(actor, existing)) {
+    throw new AuthorizationError(
+      "Only ADMIN or the person who created this appointment can reopen it.",
+      "FORBIDDEN"
+    );
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.teamScheduleEntry.update({
+      where: { id: existing.id },
+      data: {
+        completedAt: null,
+        completedById: null,
+      },
+    });
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "SCHEDULE_REOPENED",
+        entityType: "TeamScheduleEntry",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: { title: existing.title },
+      },
+      tx
+    );
+  });
 }
 
 export async function deleteScheduleEntry(

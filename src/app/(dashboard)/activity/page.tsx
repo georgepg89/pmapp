@@ -47,6 +47,9 @@ const OPERATIONAL_ACTIONS: Record<
   SCHEDULE_INVITE_ACCEPTED: { label: "Accepted Appointment / Joint Call", category: "OTHER" },
   SCHEDULE_INVITE_DECLINED: { label: "Declined Appointment / Joint Call", category: "OTHER" },
   SCHEDULE_COMMENT_POSTED: { label: "Posted Question / Reply on Schedule", category: "OTHER" },
+  SCHEDULE_COMPLETED: { label: "Closed Schedule (Completed)", category: "OTHER" },
+  SCHEDULE_FOLLOWUP_UPDATED: { label: "Updated Schedule Follow-Up Notes", category: "OTHER" },
+  SCHEDULE_REOPENED: { label: "Reopened Schedule", category: "OTHER" },
   SCHEDULE_DELETED: { label: "Removed Schedule Entry", category: "OTHER" },
 };
 

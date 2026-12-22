@@ -9,6 +9,7 @@ import {
   Building2,
   CalendarDays,
   Check,
+  CheckCircle2,
   CheckSquare,
   Clock,
   MapPin,
@@ -16,6 +17,7 @@ import {
   Pencil,
   PhoneCall,
   Plus,
+  RotateCcw,
   Send,
   Trash2,
   Users,
@@ -28,8 +30,10 @@ import { Input } from "@/components/ui/input";
 import { formatDateTimeIST } from "@/lib/utils";
 import {
   addScheduleCommentAction,
+  completeScheduleEntryAction,
   createScheduleEntryAction,
   deleteScheduleEntryAction,
+  reopenScheduleEntryAction,
   respondScheduleInviteAction,
   updateScheduleEntryAction,
 } from "@/modules/schedule/actions";
@@ -62,6 +66,10 @@ interface ScheduleEntryItem {
   survey: { id: string; referenceNo: string; title: string } | null;
   createdById: string;
   createdByName: string;
+  completedAt: string | null;
+  completedByName: string | null;
+  followUpNotes: string | null;
+  canComplete: boolean;
   canDelete: boolean;
   participants: ScheduleParticipantItem[];
   comments: ScheduleCommentItem[];
@@ -222,7 +230,9 @@ export function ScheduleClient({
 }) {
   const router = useRouter();
   const formRef = React.useRef<HTMLDivElement>(null);
-  const [viewTab, setViewTab] = React.useState<"upcoming" | "mine" | "past">("upcoming");
+  const [viewTab, setViewTab] = React.useState<"upcoming" | "mine" | "completed" | "past">(
+    "upcoming"
+  );
   const [selectedDate, setSelectedDate] = React.useState("");
   const [typeFilter, setTypeFilter] = React.useState<
     "ALL" | "SITE_VISIT" | "HOTEL_VISIT" | "CALL_MEETING" | "OTHER"
@@ -248,6 +258,10 @@ export function ScheduleClient({
   const [openThreadIds, setOpenThreadIds] = React.useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = React.useState<Record<string, string>>({});
   const [sendingCommentId, setSendingCommentId] = React.useState<string | null>(null);
+  const [closingId, setClosingId] = React.useState<string | null>(null);
+  const [followUpDrafts, setFollowUpDrafts] = React.useState<Record<string, string>>({});
+  const [savingCloseId, setSavingCloseId] = React.useState<string | null>(null);
+  const [reopeningId, setReopeningId] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -257,12 +271,17 @@ export function ScheduleClient({
   const tomorrowKey = getIstDateKey(new Date(nowMs + 24 * 60 * 60 * 1000).toISOString());
 
   const upcomingEntries = React.useMemo(
-    () => entries.filter((e) => getIstDateKey(e.startAt) >= todayKey),
+    () => entries.filter((e) => !e.completedAt && getIstDateKey(e.startAt) >= todayKey),
     [entries, todayKey]
   );
 
+  const completedEntries = React.useMemo(
+    () => [...entries.filter((e) => Boolean(e.completedAt))].reverse(),
+    [entries]
+  );
+
   const pastEntries = React.useMemo(
-    () => [...entries.filter((e) => getIstDateKey(e.startAt) < todayKey)].reverse(),
+    () => [...entries.filter((e) => !e.completedAt && getIstDateKey(e.startAt) < todayKey)].reverse(),
     [entries, todayKey]
   );
 
@@ -309,7 +328,9 @@ export function ScheduleClient({
         ? upcomingEntries
         : viewTab === "mine"
           ? myEntries
-          : pastEntries;
+          : viewTab === "completed"
+            ? completedEntries
+            : pastEntries;
 
     return base.filter((e) => {
       if (typeFilter === "SITE_VISIT" && e.entryType !== "SITE_VISIT") return false;
@@ -335,6 +356,7 @@ export function ScheduleClient({
     viewTab,
     upcomingEntries,
     myEntries,
+    completedEntries,
     pastEntries,
     typeFilter,
     memberFilter,
@@ -515,6 +537,39 @@ export function ScheduleClient({
       type: "ok",
       text: "✓ Question / reply sent! The organizer and invited members have been notified.",
     });
+    router.refresh();
+  }
+
+  async function handleCompleteSchedule(scheduleId: string) {
+    setSavingCloseId(scheduleId);
+    setFeedback(null);
+    const res = await completeScheduleEntryAction({
+      scheduleId,
+      followUpNotes: followUpDrafts[scheduleId] ?? "",
+    });
+    setSavingCloseId(null);
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+    setClosingId(null);
+    setFeedback({
+      type: "ok",
+      text: "✓ Schedule closed as Completed and follow-up notes saved!",
+    });
+    router.refresh();
+  }
+
+  async function handleReopenSchedule(scheduleId: string) {
+    setReopeningId(scheduleId);
+    setFeedback(null);
+    const res = await reopenScheduleEntryAction(scheduleId);
+    setReopeningId(null);
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+    setFeedback({ type: "ok", text: "Schedule reopened." });
     router.refresh();
   }
 
@@ -878,6 +933,17 @@ export function ScheduleClient({
           </button>
           <button
             type="button"
+            onClick={() => setViewTab("completed")}
+            className={`rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
+              viewTab === "completed"
+                ? "bg-emerald-600 text-white shadow-sm"
+                : "border border-emerald-200 bg-emerald-50/60 text-emerald-900 hover:bg-emerald-100"
+            }`}
+          >
+            Completed ({completedEntries.length})
+          </button>
+          <button
+            type="button"
             onClick={() => setViewTab("past")}
             className={`rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
               viewTab === "past"
@@ -1120,13 +1186,20 @@ export function ScheduleClient({
                                     <TypeIcon className="h-3 w-3" />
                                     {ENTRY_TYPE_LABELS[item.entryType]}
                                   </span>
-                                  {(item.createdById === currentUserId ||
-                                    myPart?.responseStatus === "ACCEPTED") && (
-                                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                                      <Check className="h-3 w-3" />
-                                      You&apos;re Participating
+                                  {item.completedAt && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                                      <CheckCircle2 className="h-3 w-3" />
+                                      Completed
                                     </span>
                                   )}
+                                  {!item.completedAt &&
+                                    (item.createdById === currentUserId ||
+                                      myPart?.responseStatus === "ACCEPTED") && (
+                                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                        <Check className="h-3 w-3" />
+                                        You&apos;re Participating
+                                      </span>
+                                    )}
                                   <span className="text-base font-semibold text-foreground">
                                     {item.title}
                                   </span>
@@ -1154,28 +1227,137 @@ export function ScheduleClient({
                                 </div>
                               </div>
 
-                              {item.canDelete && (
-                                <div className="flex shrink-0 items-center gap-1.5">
+                              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                {item.canComplete && !item.completedAt && (
                                   <button
                                     type="button"
-                                    onClick={() => startEditing(item)}
-                                    className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent"
+                                    onClick={() => {
+                                      setClosingId(closingId === item.id ? null : item.id);
+                                      setFollowUpDrafts((prev) => ({
+                                        ...prev,
+                                        [item.id]: prev[item.id] ?? item.followUpNotes ?? "",
+                                      }));
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-600 hover:text-white"
                                   >
-                                    <Pencil className="h-3.5 w-3.5" />
-                                    Edit
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    Completed
                                   </button>
+                                )}
+                                {item.canDelete && item.completedAt && (
                                   <button
                                     type="button"
-                                    disabled={deletingId === item.id}
-                                    onClick={() => handleDelete(item)}
-                                    className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-600 hover:text-white disabled:opacity-50"
+                                    disabled={reopeningId === item.id}
+                                    onClick={() => handleReopenSchedule(item.id)}
+                                    className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-600 hover:text-white disabled:opacity-50"
                                   >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                    {deletingId === item.id ? "Removing..." : "Delete"}
+                                    <RotateCcw className="h-3.5 w-3.5" />
+                                    {reopeningId === item.id ? "Reopening..." : "Reopen"}
                                   </button>
-                                </div>
-                              )}
+                                )}
+                                {item.canDelete && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => startEditing(item)}
+                                      className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent"
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" />
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={deletingId === item.id}
+                                      onClick={() => handleDelete(item)}
+                                      className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-600 hover:text-white disabled:opacity-50"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                      {deletingId === item.id ? "Removing..." : "Delete"}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
                             </div>
+
+                            {/* Inline Close Schedule & Follow-Up Action Notes Form */}
+                            {closingId === item.id && (
+                              <div className="space-y-2 rounded-md border border-emerald-300 bg-emerald-50/70 p-3">
+                                <div className="text-xs font-semibold text-emerald-950">
+                                  {item.completedAt
+                                    ? "Update Follow-Up Action Notes"
+                                    : "Close Schedule as Completed & Add Follow-Up Notes"}
+                                </div>
+                                <textarea
+                                  rows={2}
+                                  className="w-full rounded-md border border-emerald-200 bg-white px-2.5 py-1.5 text-xs"
+                                  placeholder="Enter outcome / follow-up action needed (e.g. Manager agreed to send revised quote by Thursday)..."
+                                  value={followUpDrafts[item.id] ?? ""}
+                                  onChange={(e) =>
+                                    setFollowUpDrafts((prev) => ({
+                                      ...prev,
+                                      [item.id]: e.target.value,
+                                    }))
+                                  }
+                                />
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={savingCloseId === item.id}
+                                    onClick={() => handleCompleteSchedule(item.id)}
+                                    className="bg-emerald-600 hover:bg-emerald-700"
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    {savingCloseId === item.id
+                                      ? "Saving..."
+                                      : item.completedAt
+                                        ? "Save Follow-Up Notes"
+                                        : "Confirm Completed"}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setClosingId(null)}
+                                  >
+                                    Cancel
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Completed Follow-Up Notes Summary Box */}
+                            {item.completedAt && closingId !== item.id && (
+                              <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-2.5 text-xs">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-semibold text-emerald-900">
+                                    ✓ Completed
+                                    {item.completedByName ? ` by ${item.completedByName}` : ""} (
+                                    {formatDateTimeIST(item.completedAt)})
+                                  </span>
+                                  {item.canComplete && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setClosingId(item.id);
+                                        setFollowUpDrafts((prev) => ({
+                                          ...prev,
+                                          [item.id]: item.followUpNotes ?? "",
+                                        }));
+                                      }}
+                                      className="text-[11px] font-medium text-emerald-800 hover:underline"
+                                    >
+                                      {item.followUpNotes ? "Edit Follow-Up Notes" : "+ Add Follow-Up Notes"}
+                                    </button>
+                                  )}
+                                </div>
+                                {item.followUpNotes && (
+                                  <p className="mt-1 whitespace-pre-wrap text-emerald-950">
+                                    <strong>Follow-Up Action:</strong> {item.followUpNotes}
+                                  </p>
+                                )}
+                              </div>
+                            )}
 
                         {item.notes && (
                           <p className="rounded-md bg-muted/40 p-2.5 text-xs text-foreground">

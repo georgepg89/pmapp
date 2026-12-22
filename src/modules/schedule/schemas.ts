@@ -44,3 +44,8 @@ export const addScheduleCommentSchema = z.object({
   scheduleId: z.string().uuid(),
   body: z.string().trim().min(1, "Please enter a question or reply").max(2000),
 });
+
+export const completeScheduleEntrySchema = z.object({
+  scheduleId: z.string().uuid(),
+  followUpNotes: z.string().trim().max(3000).optional().or(z.literal("")),
+});

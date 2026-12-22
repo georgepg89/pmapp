@@ -2,6 +2,7 @@ import { requireSession } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
 import {
+  canActorCompleteSchedule,
   canActorDeleteSchedule,
   listTeamScheduleEntries,
 } from "@/modules/schedule/service";
@@ -73,6 +74,13 @@ export default async function SchedulePage() {
           : null,
         createdById: e.createdById,
         createdByName: e.createdBy.fullName,
+        completedAt: e.completedAt ? e.completedAt.toISOString() : null,
+        completedByName: e.completedBy?.fullName ?? null,
+        followUpNotes: e.followUpNotes,
+        canComplete: canActorCompleteSchedule(actor, {
+          createdById: e.createdById,
+          participantUserIds: e.participants.map((p) => p.userId),
+        }),
         canDelete: canActorDeleteSchedule(actor, { createdById: e.createdById }),
         participants: e.participants.map((p) => ({
           id: p.id,

@@ -11,14 +11,17 @@ import {
 } from "@/lib/actions/result";
 import {
   addScheduleCommentSchema,
+  completeScheduleEntrySchema,
   createScheduleEntrySchema,
   respondScheduleInviteSchema,
   updateScheduleEntrySchema,
 } from "@/modules/schedule/schemas";
 import {
   addScheduleComment,
+  completeScheduleEntry,
   createScheduleEntry,
   deleteScheduleEntry,
+  reopenScheduleEntry,
   respondToScheduleInvite,
   updateScheduleEntry,
 } from "@/modules/schedule/service";
@@ -93,6 +96,37 @@ export async function addScheduleCommentAction(
     revalidatePath("/notifications");
     revalidatePath("/activity");
     return actionSuccess({ id: created.id });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function completeScheduleEntryAction(
+  raw: unknown
+): Promise<ActionResult<{ completed: true }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = completeScheduleEntrySchema.parse(raw);
+    await completeScheduleEntry(actor, parsed, await getMeta());
+    revalidatePath("/schedule");
+    revalidatePath("/notifications");
+    revalidatePath("/activity");
+    return actionSuccess({ completed: true });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function reopenScheduleEntryAction(
+  scheduleId: string
+): Promise<ActionResult<{ reopened: true }>> {
+  try {
+    const actor = await requireSession();
+    const id = z.string().uuid().parse(scheduleId);
+    await reopenScheduleEntry(actor, id, await getMeta());
+    revalidatePath("/schedule");
+    revalidatePath("/activity");
+    return actionSuccess({ reopened: true });
   } catch (err) {
     return mapErrorToActionResult(err);
   }
