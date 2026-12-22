@@ -5,15 +5,18 @@ import { useRouter } from "next/navigation";
 import {
   Building2,
   Calendar,
+  Camera,
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  FileText,
   LayoutList,
   MessageSquarePlus,
   Plus,
   Save,
   Table2,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +51,15 @@ interface VenueOption {
   locationName: string;
 }
 
+interface HotelAttachmentItem {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedByName: string;
+  createdAt: string;
+}
+
 interface HotelRecord {
   id: string;
   surveyId: string | null;
@@ -68,6 +80,7 @@ interface HotelRecord {
   inspectedByName: string | null;
   inspectedAt: string | null;
   canDelete: boolean;
+  attachments: HotelAttachmentItem[];
 }
 
 const HOTEL_STATUSES = [
@@ -92,12 +105,16 @@ export function HotelsWorkspaceClient({
   hotels,
   canCreate,
   canEdit,
+  canUpload = false,
+  canDownload = false,
 }: {
   initialVenueId: string;
   venues: VenueOption[];
   hotels: HotelRecord[];
   canCreate: boolean;
   canEdit: boolean;
+  canUpload?: boolean;
+  canDownload?: boolean;
 }) {
   const router = useRouter();
   const topRef = React.useRef<HTMLDivElement | null>(null);
@@ -136,6 +153,7 @@ export function HotelsWorkspaceClient({
   const [dirtyKeys, setDirtyKeys] = React.useState<Set<string>>(() => new Set());
   const [isDirty, setIsDirty] = React.useState(false);
   const [savingChecklist, setSavingChecklist] = React.useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = React.useState(false);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<{ type: "ok" | "err"; text: string } | null>(
     null
@@ -307,6 +325,57 @@ export function HotelsWorkspaceClient({
     }
     if (activeHotelId === h.id) setActiveHotelId("");
     setFeedback({ type: "ok", text: `Removed hotel "${h.name}".` });
+    router.refresh();
+  }
+
+  async function handleUploadHotelFiles(files: FileList | null) {
+    if (!activeHotel || !files || files.length === 0) return;
+    setUploadingPhoto(true);
+    setFeedback(null);
+    let uploadedCount = 0;
+    let lastErr: string | null = null;
+
+    for (const file of Array.from(files)) {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("entityType", "HOTEL");
+      fd.append("entityId", activeHotel.id);
+      if (draftSurveyIds[0]) {
+        fd.append("surveyId", draftSurveyIds[0]);
+      }
+      fd.append("confidentiality", "INTERNAL");
+
+      try {
+        const res = await fetch("/api/attachments/upload", {
+          method: "POST",
+          body: fd,
+        });
+        const payload = (await res.json()) as {
+          ok: boolean;
+          error?: { message: string };
+        };
+        if (!res.ok || !payload.ok) {
+          lastErr = payload.error?.message ?? `Failed to upload ${file.name}`;
+        } else {
+          uploadedCount += 1;
+        }
+      } catch {
+        lastErr = `Network error while uploading ${file.name}`;
+      }
+    }
+
+    setUploadingPhoto(false);
+    if (lastErr && uploadedCount === 0) {
+      setFeedback({ type: "err", text: lastErr });
+      return;
+    }
+    setFeedback({
+      type: "ok",
+      text:
+        lastErr
+          ? `Uploaded ${uploadedCount} file(s), but one failed: ${lastErr}`
+          : `✓ Uploaded ${uploadedCount} photo/document${uploadedCount > 1 ? "s" : ""} under "${activeHotel.name}".`,
+    });
     router.refresh();
   }
 
@@ -676,6 +745,95 @@ export function HotelsWorkspaceClient({
             </div>
           </div>
 
+          {/* Photos, Business Cards & Documents for this Hotel */}
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Camera className="h-4 w-4 text-primary" />
+                    Photos, Business Cards &amp; Documents ({activeHotel.attachments.length})
+                  </CardTitle>
+                  <CardDescription>
+                    Attach room photos, hotel brochure PDFs, or manager business cards directly under {activeHotel.name}.
+                  </CardDescription>
+                </div>
+                {canUpload && (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90">
+                    <Upload className="h-3.5 w-3.5" />
+                    {uploadingPhoto ? "Uploading..." : "Attach Photo / File"}
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
+                      disabled={uploadingPhoto}
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleUploadHotelFiles(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              {activeHotel.attachments.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No photos or business cards attached yet. Tap <strong>Attach Photo / File</strong> to snap a photo or upload from your device.
+                </p>
+              ) : (
+                <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+                  {activeHotel.attachments.map((att) => {
+                    const isImage = att.mimeType.startsWith("image/");
+                    return (
+                      <div
+                        key={att.id}
+                        className="flex flex-col overflow-hidden rounded-md border border-border bg-muted/20"
+                      >
+                        {isImage && canDownload ? (
+                          <a
+                            href={`/api/attachments/${att.id}/download?inline=1`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="block aspect-[4/3] w-full overflow-hidden bg-slate-100"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={`/api/attachments/${att.id}/download?inline=1`}
+                              alt={att.fileName}
+                              className="h-full w-full object-cover transition-transform hover:scale-105"
+                            />
+                          </a>
+                        ) : (
+                          <div className="flex aspect-[4/3] w-full items-center justify-center bg-slate-100 text-muted-foreground">
+                            <FileText className="h-8 w-8" />
+                          </div>
+                        )}
+                        <div className="flex flex-1 flex-col justify-between gap-1 p-2">
+                          <div className="truncate text-xs font-medium" title={att.fileName}>
+                            {att.fileName}
+                          </div>
+                          <div className="flex items-center justify-between gap-1 text-[10px] text-muted-foreground">
+                            <span className="truncate">By {att.uploadedByName}</span>
+                            {canDownload && (
+                              <a
+                                href={`/api/attachments/${att.id}/download`}
+                                className="inline-flex shrink-0 items-center gap-0.5 font-medium text-primary hover:underline"
+                              >
+                                <Download className="h-3 w-3" /> Save
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {HOTEL_CHECKLIST_SECTIONS.map((section) => (
             <Card key={section.id}>
               <CardHeader className="pb-3">
@@ -804,6 +962,11 @@ export function HotelsWorkspaceClient({
                           ) : (
                             <Badge variant="outline" className="text-[10px]">
                               Pending
+                            </Badge>
+                          )}
+                          {h.attachments.length > 0 && (
+                            <Badge variant="outline" className="gap-1 text-[10px]">
+                              <Camera className="h-3 w-3" /> {h.attachments.length}
                             </Badge>
                           )}
                         </div>

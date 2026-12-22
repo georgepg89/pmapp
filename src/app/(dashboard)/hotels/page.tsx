@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/authz/permissions";
+import { prisma } from "@/lib/db/prisma";
 import { canActorDeleteHotel, listAuthorizedHotels } from "@/modules/hotels/service";
 import type { HotelChecklistResponsesMap } from "@/modules/hotels/hotel-checklist-spec";
 import { listSurveys } from "@/modules/surveys/service";
@@ -23,6 +24,46 @@ export default async function HotelsPage({
     listSurveys(actor),
   ]);
 
+  const hotelIds = hotels.map((h) => h.id);
+  const hotelAttachments =
+    hotelIds.length > 0
+      ? await prisma.attachment.findMany({
+          where: {
+            entityType: "HOTEL",
+            entityId: { in: hotelIds },
+            deletedAt: null,
+          },
+          orderBy: { createdAt: "desc" },
+          include: {
+            uploadedBy: { select: { fullName: true } },
+          },
+        })
+      : [];
+
+  const attachmentsByHotel = new Map<
+    string,
+    Array<{
+      id: string;
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      uploadedByName: string;
+      createdAt: string;
+    }>
+  >();
+  for (const att of hotelAttachments) {
+    const list = attachmentsByHotel.get(att.entityId) ?? [];
+    list.push({
+      id: att.id,
+      fileName: att.fileName,
+      mimeType: att.mimeType,
+      sizeBytes: att.sizeBytes,
+      uploadedByName: att.uploadedBy.fullName,
+      createdAt: att.createdAt.toISOString(),
+    });
+    attachmentsByHotel.set(att.entityId, list);
+  }
+
   const canInspect =
     hasPermission(actor, "checklist_response:edit") ||
     hasPermission(actor, "survey:edit") ||
@@ -33,6 +74,8 @@ export default async function HotelsPage({
       initialVenueId={sp.venueId ?? "ALL"}
       canCreate={canInspect}
       canEdit={canInspect}
+      canUpload={hasPermission(actor, "attachment:upload")}
+      canDownload={hasPermission(actor, "attachment:download")}
       venues={venues.map((v) => ({
         id: v.id,
         referenceNo: v.referenceNo,
@@ -80,6 +123,7 @@ export default async function HotelsPage({
           inspectedByName: h.inspectedBy?.fullName ?? null,
           inspectedAt: h.inspectedAt ? h.inspectedAt.toISOString() : null,
           canDelete: canActorDeleteHotel(actor, { createdById: h.createdById }),
+          attachments: attachmentsByHotel.get(h.id) ?? [],
         };
       })}
     />

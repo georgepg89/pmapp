@@ -121,6 +121,22 @@ async function resolveParentContext(
     };
   }
 
+  if (entityType === "HOTEL") {
+    const hotel = await prisma.hotel.findFirst({
+      where: { id: entityId, deletedAt: null },
+      select: { id: true, surveyId: true, createdById: true, confidentiality: true },
+    });
+    if (!hotel) {
+      return { exists: false, surveyId: null, confidentiality: "INTERNAL", ownerOrCreatorIds: [] };
+    }
+    return {
+      exists: true,
+      surveyId: hotel.surveyId,
+      confidentiality: hotel.confidentiality,
+      ownerOrCreatorIds: [hotel.createdById],
+    };
+  }
+
   // Fallback for checklist responses or other survey-linked records
   const response = await prisma.surveyChecklistResponse.findUnique({
     where: { id: entityId },

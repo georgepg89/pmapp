@@ -20,12 +20,19 @@ export async function GET(
     });
 
     const encodedName = encodeURIComponent(result.fileName);
+    const wantsInline = req.nextUrl.searchParams.get("inline") === "1";
+    const isSafeInlineImage =
+      wantsInline &&
+      (result.mimeType === "image/jpeg" ||
+        result.mimeType === "image/png" ||
+        result.mimeType === "image/webp" ||
+        result.mimeType === "image/gif");
 
     return new NextResponse(new Uint8Array(result.buffer), {
       status: 200,
       headers: {
         "Content-Type": result.mimeType,
-        "Content-Disposition": `attachment; filename="${result.fileName}"; filename*=UTF-8''${encodedName}`,
+        "Content-Disposition": `${isSafeInlineImage ? "inline" : "attachment"}; filename="${result.fileName}"; filename*=UTF-8''${encodedName}`,
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store, max-age=0",
       },
