@@ -49,3 +49,19 @@ export const completeScheduleEntrySchema = z.object({
   scheduleId: z.string().uuid(),
   followUpNotes: z.string().trim().max(3000).optional().or(z.literal("")),
 });
+
+export const rescheduleScheduleEntrySchema = z.object({
+  scheduleId: z.string().uuid(),
+  startAt: z
+    .string()
+    .min(1, "New date & time is required")
+    .transform((v) => parseIstDateTime(v))
+    .refine((d) => !Number.isNaN(d.getTime()), "Invalid new date & time"),
+  endAt: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.trim() ? parseIstDateTime(v) : null))
+    .refine((d) => d === null || !Number.isNaN(d.getTime()), "Invalid end time"),
+  reason: z.string().trim().min(2, "Please enter a reason for rescheduling").max(1000),
+});

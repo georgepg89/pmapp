@@ -7,6 +7,7 @@ import {
   BellRing,
   Briefcase,
   Building2,
+  CalendarClock,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -34,6 +35,7 @@ import {
   createScheduleEntryAction,
   deleteScheduleEntryAction,
   reopenScheduleEntryAction,
+  rescheduleScheduleEntryAction,
   respondScheduleInviteAction,
   updateScheduleEntryAction,
 } from "@/modules/schedule/actions";
@@ -258,6 +260,11 @@ export function ScheduleClient({
   const [openThreadIds, setOpenThreadIds] = React.useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = React.useState<Record<string, string>>({});
   const [sendingCommentId, setSendingCommentId] = React.useState<string | null>(null);
+  const [reschedulingId, setReschedulingId] = React.useState<string | null>(null);
+  const [rescheduleStart, setRescheduleStart] = React.useState("");
+  const [rescheduleEnd, setRescheduleEnd] = React.useState("");
+  const [rescheduleReason, setRescheduleReason] = React.useState("");
+  const [savingRescheduleId, setSavingRescheduleId] = React.useState<string | null>(null);
   const [closingId, setClosingId] = React.useState<string | null>(null);
   const [followUpDrafts, setFollowUpDrafts] = React.useState<Record<string, string>>({});
   const [savingCloseId, setSavingCloseId] = React.useState<string | null>(null);
@@ -556,6 +563,38 @@ export function ScheduleClient({
     setFeedback({
       type: "ok",
       text: "✓ Schedule closed as Completed and follow-up notes saved!",
+    });
+    router.refresh();
+  }
+
+  async function handleRescheduleSchedule(scheduleId: string) {
+    if (!rescheduleStart.trim()) {
+      setFeedback({ type: "err", text: "Please select the new date & time." });
+      return;
+    }
+    if (rescheduleReason.trim().length < 2) {
+      setFeedback({ type: "err", text: "Please enter a reason for rescheduling." });
+      return;
+    }
+    setSavingRescheduleId(scheduleId);
+    setFeedback(null);
+    const res = await rescheduleScheduleEntryAction({
+      scheduleId,
+      startAt: rescheduleStart,
+      endAt: rescheduleEnd || null,
+      reason: rescheduleReason.trim(),
+    });
+    setSavingRescheduleId(null);
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+    setReschedulingId(null);
+    setRescheduleReason("");
+    setOpenThreadIds((prev) => ({ ...prev, [scheduleId]: true }));
+    setFeedback({
+      type: "ok",
+      text: "✓ Appointment rescheduled! The new date/time and reason have been recorded and all team members notified.",
     });
     router.refresh();
   }
@@ -1229,20 +1268,43 @@ export function ScheduleClient({
 
                               <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                                 {item.canComplete && !item.completedAt && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setClosingId(closingId === item.id ? null : item.id);
-                                      setFollowUpDrafts((prev) => ({
-                                        ...prev,
-                                        [item.id]: prev[item.id] ?? item.followUpNotes ?? "",
-                                      }));
-                                    }}
-                                    className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-600 hover:text-white"
-                                  >
-                                    <CheckCircle2 className="h-3.5 w-3.5" />
-                                    Completed
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (reschedulingId === item.id) {
+                                          setReschedulingId(null);
+                                        } else {
+                                          setClosingId(null);
+                                          setReschedulingId(item.id);
+                                          setRescheduleStart(toIstDateTimeInput(item.startAt));
+                                          setRescheduleEnd(
+                                            item.endAt ? toIstDateTimeInput(item.endAt) : ""
+                                          );
+                                          setRescheduleReason("");
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-600 hover:text-white"
+                                    >
+                                      <CalendarClock className="h-3.5 w-3.5" />
+                                      Reschedule
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setReschedulingId(null);
+                                        setClosingId(closingId === item.id ? null : item.id);
+                                        setFollowUpDrafts((prev) => ({
+                                          ...prev,
+                                          [item.id]: prev[item.id] ?? item.followUpNotes ?? "",
+                                        }));
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-600 hover:text-white"
+                                    >
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      Completed
+                                    </button>
+                                  </>
                                 )}
                                 {item.canDelete && item.completedAt && (
                                   <button
@@ -1278,6 +1340,74 @@ export function ScheduleClient({
                                 )}
                               </div>
                             </div>
+
+                            {/* Inline Reschedule Form */}
+                            {reschedulingId === item.id && (
+                              <div className="space-y-2.5 rounded-md border border-amber-300 bg-amber-50/70 p-3">
+                                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-950">
+                                  <CalendarClock className="h-3.5 w-3.5 text-amber-700" />
+                                  Reschedule Appointment (New Date, Time &amp; Reason)
+                                </div>
+                                <div className="grid gap-2 sm:grid-cols-2">
+                                  <div className="space-y-1">
+                                    <label className="text-[11px] font-medium text-amber-950">
+                                      New Start Date &amp; Time (IST) *
+                                    </label>
+                                    <Input
+                                      type="datetime-local"
+                                      value={rescheduleStart}
+                                      onChange={(e) => setRescheduleStart(e.target.value)}
+                                      className="h-8 bg-white text-xs"
+                                    />
+                                  </div>
+                                  <div className="space-y-1">
+                                    <label className="text-[11px] font-medium text-amber-950">
+                                      New End Date &amp; Time (IST, optional)
+                                    </label>
+                                    <Input
+                                      type="datetime-local"
+                                      value={rescheduleEnd}
+                                      onChange={(e) => setRescheduleEnd(e.target.value)}
+                                      className="h-8 bg-white text-xs"
+                                    />
+                                  </div>
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="text-[11px] font-medium text-amber-950">
+                                    Reason for Rescheduling *
+                                  </label>
+                                  <textarea
+                                    rows={2}
+                                    className="w-full rounded-md border border-amber-200 bg-white px-2.5 py-1.5 text-xs"
+                                    placeholder="e.g. Hotel manager unavailable in the morning, moved to 4:00 PM..."
+                                    value={rescheduleReason}
+                                    onChange={(e) => setRescheduleReason(e.target.value)}
+                                  />
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={savingRescheduleId === item.id}
+                                    onClick={() => handleRescheduleSchedule(item.id)}
+                                    className="bg-amber-600 text-white hover:bg-amber-700"
+                                  >
+                                    <CalendarClock className="h-3.5 w-3.5" />
+                                    {savingRescheduleId === item.id
+                                      ? "Rescheduling..."
+                                      : "Confirm Reschedule"}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setReschedulingId(null)}
+                                  >
+                                    Cancel
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
 
                             {/* Inline Close Schedule & Follow-Up Action Notes Form */}
                             {closingId === item.id && (

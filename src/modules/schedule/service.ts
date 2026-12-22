@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import type { AuthenticatedActor } from "@/lib/auth/session";
 import { AuthorizationError, hasRole } from "@/lib/authz/permissions";
 import { recordActivityLog } from "@/lib/audit/logger";
-import { DomainNotFoundError } from "@/lib/actions/result";
+import { DomainConflictError, DomainNotFoundError } from "@/lib/actions/result";
 import { sendPushToUsers } from "@/lib/push/web-push";
 import { formatDateTimeIST } from "@/lib/utils";
 import type { RequestMetadata } from "@/modules/users/service";
@@ -575,6 +575,110 @@ export async function completeScheduleEntry(
         : `${actor.fullName} marked this schedule completed.`,
       url: "/schedule",
       tag: `schedule-done-${existing.id}`,
+      confidentiality: "INTERNAL",
+    }).catch(() => {});
+  }
+}
+
+export async function rescheduleScheduleEntry(
+  actor: AuthenticatedActor,
+  input: {
+    scheduleId: string;
+    startAt: Date;
+    endAt: Date | null;
+    reason: string;
+  },
+  meta: RequestMetadata
+) {
+  const existing = await prisma.teamScheduleEntry.findFirst({
+    where: { id: input.scheduleId, deletedAt: null },
+    include: {
+      participants: { select: { userId: true } },
+    },
+  });
+
+  if (!existing) {
+    throw new DomainNotFoundError("Appointment not found.");
+  }
+
+  const participantUserIds = existing.participants.map((p) => p.userId);
+  if (!canActorCompleteSchedule(actor, { createdById: existing.createdById, participantUserIds })) {
+    throw new AuthorizationError(
+      "Only the organizer, invited participants, or ADMIN/ICC/ICCA can reschedule this appointment.",
+      "FORBIDDEN"
+    );
+  }
+
+  if (input.endAt && input.endAt < input.startAt) {
+    throw new DomainConflictError("New end time cannot be earlier than new start time.");
+  }
+
+  const oldWhenIst = formatDateTimeIST(existing.startAt);
+  const newWhenIst = formatDateTimeIST(input.startAt);
+  const reasonText = input.reason.trim();
+
+  const recipientSet = new Set<string>([existing.createdById, ...participantUserIds]);
+  recipientSet.delete(actor.userId);
+  const recipientIds = Array.from(recipientSet);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.teamScheduleEntry.update({
+      where: { id: existing.id },
+      data: {
+        startAt: input.startAt,
+        endAt: input.endAt,
+      },
+    });
+
+    await tx.scheduleComment.create({
+      data: {
+        scheduleId: existing.id,
+        authorId: actor.userId,
+        body: `Rescheduled from ${oldWhenIst} to ${newWhenIst}. Reason: ${reasonText}`,
+      },
+    });
+
+    if (recipientIds.length > 0) {
+      await tx.notification.createMany({
+        data: recipientIds.map((recipientId) => ({
+          recipientId,
+          type: "SCHEDULE_RESCHEDULED",
+          title: `Rescheduled: ${existing.title}`,
+          message: `${actor.fullName} rescheduled "${existing.title}" from ${oldWhenIst} to ${newWhenIst}. Reason: ${reasonText.slice(0, 160)}`,
+          entityType: "SCHEDULE",
+          entityId: existing.id,
+          actionUrl: "/schedule",
+          dedupeKey: `schedule-resched:${existing.id}:${recipientId}:${Date.now()}`,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "SCHEDULE_RESCHEDULED",
+        entityType: "TeamScheduleEntry",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: {
+          title: existing.title,
+          oldWhenIst,
+          newWhenIst,
+          reason: reasonText,
+        },
+      },
+      tx
+    );
+  });
+
+  if (recipientIds.length > 0) {
+    await sendPushToUsers(recipientIds, {
+      title: `Rescheduled: ${existing.title}`,
+      body: `Now ${newWhenIst} — Reason: ${reasonText.slice(0, 140)}`,
+      url: "/schedule",
+      tag: `schedule-resched-${existing.id}`,
       confidentiality: "INTERNAL",
     }).catch(() => {});
   }

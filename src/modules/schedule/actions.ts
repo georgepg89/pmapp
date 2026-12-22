@@ -13,6 +13,7 @@ import {
   addScheduleCommentSchema,
   completeScheduleEntrySchema,
   createScheduleEntrySchema,
+  rescheduleScheduleEntrySchema,
   respondScheduleInviteSchema,
   updateScheduleEntrySchema,
 } from "@/modules/schedule/schemas";
@@ -22,6 +23,7 @@ import {
   createScheduleEntry,
   deleteScheduleEntry,
   reopenScheduleEntry,
+  rescheduleScheduleEntry,
   respondToScheduleInvite,
   updateScheduleEntry,
 } from "@/modules/schedule/service";
@@ -112,6 +114,23 @@ export async function completeScheduleEntryAction(
     revalidatePath("/notifications");
     revalidatePath("/activity");
     return actionSuccess({ completed: true });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function rescheduleScheduleEntryAction(
+  raw: unknown
+): Promise<ActionResult<{ rescheduled: true }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = rescheduleScheduleEntrySchema.parse(raw);
+    await rescheduleScheduleEntry(actor, parsed, await getMeta());
+    revalidatePath("/schedule");
+    revalidatePath("/notifications");
+    revalidatePath("/activity");
+    revalidatePath("/");
+    return actionSuccess({ rescheduled: true });
   } catch (err) {
     return mapErrorToActionResult(err);
   }
