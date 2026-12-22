@@ -2,6 +2,14 @@ export interface GenericChecklistAnswer {
   value?: string | number | null;
   secondaryValue?: string | number | null;
   ranges?: Array<{ from: string; to: string }> | null;
+  venueDistances?: Array<{
+    surveyId?: string;
+    venueName?: string;
+    distanceKm?: string;
+    transportMode?: string;
+    travelTimeMinutes?: string;
+    comment?: string;
+  }> | null;
   comment?: string | null;
 }
 
@@ -13,6 +21,20 @@ function hasAnswerContent(ans: GenericChecklistAnswer | undefined | null): boole
   if (
     Array.isArray(ans.ranges) &&
     ans.ranges.some((r) => (r.from && r.from.trim() !== "") || (r.to && r.to.trim() !== ""))
+  ) {
+    return true;
+  }
+  if (
+    Array.isArray(ans.venueDistances) &&
+    ans.venueDistances.some(
+      (v) =>
+        Boolean(v.surveyId?.trim()) ||
+        Boolean(v.venueName?.trim()) ||
+        Boolean(v.distanceKm?.trim()) ||
+        Boolean(v.transportMode?.trim()) ||
+        Boolean(v.travelTimeMinutes?.trim()) ||
+        Boolean(v.comment?.trim())
+    )
   ) {
     return true;
   }

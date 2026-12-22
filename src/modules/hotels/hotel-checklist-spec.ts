@@ -26,10 +26,27 @@ export function formatHotelTypeLabel(category: string): string {
   }
 }
 
+export interface VenueDistanceEntry {
+  surveyId: string;
+  venueName: string;
+  distanceKm: string;
+  transportMode: string;
+  travelTimeMinutes: string;
+  comment: string;
+}
+
+export const TRANSPORT_MODE_OPTIONS = [
+  "Walking Distance to Venue",
+  "Event Bus / Shuttle + Cab + Auto",
+  "Cab / Auto + Kochi Metro Nearby",
+  "Cab / Private Vehicle / Shuttle Bus Only",
+];
+
 export interface HotelAnswerEntry {
   value?: string | number | null;
   secondaryValue?: string | number | null; // e.g. Offered Price (₹) paired with Online Price (₹), or Available To Date paired with From Date
   ranges?: Array<{ from: string; to: string }> | null;
+  venueDistances?: VenueDistanceEntry[] | null;
   comment?: string | null;
 }
 
@@ -38,6 +55,7 @@ export type HotelChecklistResponsesMap = Record<string, HotelAnswerEntry | undef
 export type HotelQuestionInputType =
   | "datetime"
   | "daterange"
+  | "venue_distances"
   | "dropdown"
   | "number"
   | "inr_pair"
@@ -133,12 +151,7 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
         key: "transportModes",
         label: "Modes of transportation available",
         inputType: "dropdown",
-        options: [
-          "Walking Distance to Venue",
-          "Event Bus / Shuttle + Cab + Auto",
-          "Cab / Auto + Kochi Metro Nearby",
-          "Cab / Private Vehicle / Shuttle Bus Only",
-        ],
+        options: TRANSPORT_MODE_OPTIONS,
         allowComment: true,
       },
       {
@@ -148,6 +161,14 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
         unit: "minutes",
         placeholder: "e.g. 15",
         allowComment: true,
+      },
+      {
+        key: "additionalVenueDistances",
+        label: "Additional Venues — Distance, Transport & Travel Time",
+        helperText:
+          "Use + Add Venue to record distance, transport mode, and travel time for other venues linked to this hotel.",
+        inputType: "venue_distances",
+        allowComment: false,
       },
       {
         key: "nearbyHotels",
@@ -532,8 +553,19 @@ export function computeHotelChecklistSummary(
       const hasRanges = Boolean(
         entry?.ranges && entry.ranges.some((r) => r.from.trim() !== "" || r.to.trim() !== "")
       );
+      const hasVenueDistances = Boolean(
+        entry?.venueDistances &&
+          entry.venueDistances.some(
+            (v) =>
+              (v.venueName ?? "").trim() !== "" ||
+              (v.distanceKm ?? "").trim() !== "" ||
+              (v.transportMode ?? "").trim() !== "" ||
+              (v.travelTimeMinutes ?? "").trim() !== "" ||
+              (v.comment ?? "").trim() !== ""
+          )
+      );
       const hasComment = Boolean(entry?.comment && entry.comment.trim() !== "");
-      if (hasPrimary || hasSecondary || hasRanges || hasComment) {
+      if (hasPrimary || hasSecondary || hasRanges || hasVenueDistances || hasComment) {
         answeredCount += 1;
       }
     }

@@ -40,6 +40,20 @@ const hotelAnswerSchema = z.object({
     .max(20)
     .optional()
     .nullable(),
+  venueDistances: z
+    .array(
+      z.object({
+        surveyId: z.string().trim().max(64).default(""),
+        venueName: z.string().trim().max(200).default(""),
+        distanceKm: z.string().trim().max(60).default(""),
+        transportMode: z.string().trim().max(200).default(""),
+        travelTimeMinutes: z.string().trim().max(60).default(""),
+        comment: z.string().trim().max(1000).default(""),
+      })
+    )
+    .max(20)
+    .optional()
+    .nullable(),
   comment: z.string().max(3000).optional().nullable(),
 });
 
