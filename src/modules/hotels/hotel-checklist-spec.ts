@@ -55,6 +55,7 @@ export type HotelChecklistResponsesMap = Record<string, HotelAnswerEntry | undef
 export type HotelQuestionInputType =
   | "datetime"
   | "daterange"
+  | "venue_select"
   | "venue_distances"
   | "dropdown"
   | "number"
@@ -139,6 +140,13 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
     title: "2. Location & Transport to Proposed Venue",
     description: "Distance in km, transport modes, travel time in minutes, and nearby competing hotels.",
     questions: [
+      {
+        key: "primaryDistanceVenue",
+        label: "Proposed venue",
+        helperText: "Select which venue the distance, transport, and travel time below belong to.",
+        inputType: "venue_select",
+        allowComment: false,
+      },
       {
         key: "distanceKm",
         label: "Distance from the proposed venue (in kilometres)",

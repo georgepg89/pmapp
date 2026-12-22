@@ -1270,6 +1270,211 @@ function HotelQuestionField({
     [rawVal]
   );
 
+  if (question.inputType === "venue_distances") {
+    return (
+      <div className="space-y-3 py-3.5 first:pt-0 last:pb-0">
+        {venueDistances.map((item, idx) => {
+          const updateItem = (patch: Partial<VenueDistanceEntry>) => {
+            const next = venueDistances.map((v, i) =>
+              i === idx ? { ...v, ...patch } : v
+            );
+            onChange({ venueDistances: next });
+          };
+          const selectedVenueLabel =
+            item.venueName ||
+            venues.find((v) => v.id === item.surveyId)?.title ||
+            `Additional Venue #${idx + 2}`;
+
+          return (
+            <div
+              key={`${question.key}-venue-${idx}`}
+              className="rounded-lg border border-primary/25 bg-muted/15 px-4 py-3"
+            >
+              <div className="mb-2 flex items-center justify-between gap-2 border-b border-border pb-2">
+                <span className="text-xs font-semibold text-primary">
+                  Venue #{idx + 2}
+                  {item.venueName ? ` — ${selectedVenueLabel}` : ""}
+                </span>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = venueDistances.filter((_, i) => i !== idx);
+                      onChange({ venueDistances: next });
+                    }}
+                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-red-600 hover:bg-red-50"
+                    title="Remove venue"
+                  >
+                    <Trash2 className="h-3 w-3" /> Remove
+                  </button>
+                )}
+              </div>
+
+              <div className="divide-y divide-border">
+                <div className="grid gap-2.5 py-3 first:pt-1 md:grid-cols-12 md:items-start">
+                  <div className="md:col-span-5">
+                    <label className="text-sm font-medium text-foreground">
+                      Proposed venue
+                    </label>
+                  </div>
+                  <div className="md:col-span-7">
+                    <select
+                      disabled={!canEdit}
+                      value={item.surveyId ?? ""}
+                      onChange={(e) => {
+                        const selectedId = e.target.value;
+                        const found = venues.find((v) => v.id === selectedId);
+                        updateItem({
+                          surveyId: selectedId || "",
+                          venueName: found ? found.title : "",
+                        });
+                      }}
+                      className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
+                    >
+                      <option value="">-- Select venue --</option>
+                      {venues.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.referenceNo} — {v.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid gap-2.5 py-3 md:grid-cols-12 md:items-start">
+                  <div className="md:col-span-5">
+                    <label className="text-sm font-medium text-foreground">
+                      Distance from the proposed venue (in kilometres)
+                    </label>
+                  </div>
+                  <div className="md:col-span-7">
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="text"
+                        disabled={!canEdit}
+                        placeholder="e.g. 4.5 (or range e.g. 600-650)"
+                        value={item.distanceKm ?? ""}
+                        onChange={(e) =>
+                          updateItem({
+                            distanceKm: sanitizeNumericRangeInput(e.target.value, true),
+                          })
+                        }
+                        className="font-mono"
+                      />
+                      <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                        km
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid gap-2.5 py-3 md:grid-cols-12 md:items-start">
+                  <div className="md:col-span-5">
+                    <label className="text-sm font-medium text-foreground">
+                      Modes of transportation available
+                    </label>
+                  </div>
+                  <div className="md:col-span-7">
+                    <select
+                      disabled={!canEdit}
+                      value={item.transportMode ?? ""}
+                      onChange={(e) => updateItem({ transportMode: e.target.value })}
+                      className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
+                    >
+                      <option value="">-- Select option --</option>
+                      {TRANSPORT_MODE_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid gap-2.5 py-3 md:grid-cols-12 md:items-start">
+                  <div className="md:col-span-5">
+                    <label className="text-sm font-medium text-foreground">
+                      Travel time to reach the venue from the hotel (in minutes)
+                    </label>
+                  </div>
+                  <div className="md:col-span-7">
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="text"
+                        disabled={!canEdit}
+                        placeholder="e.g. 15 (or range e.g. 600-650)"
+                        value={item.travelTimeMinutes ?? ""}
+                        onChange={(e) =>
+                          updateItem({
+                            travelTimeMinutes: sanitizeNumericRangeInput(
+                              e.target.value,
+                              true
+                            ),
+                          })
+                        }
+                        className="font-mono"
+                      />
+                      <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                        minutes
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid gap-2.5 py-3 last:pb-1 md:grid-cols-12 md:items-start">
+                  <div className="md:col-span-5">
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Comments / observations (optional)
+                    </label>
+                  </div>
+                  <div className="md:col-span-7">
+                    <Input
+                      disabled={!canEdit}
+                      placeholder="Comments / observations for this venue (optional)..."
+                      value={item.comment ?? ""}
+                      onChange={(e) => updateItem({ comment: e.target.value })}
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-muted-foreground">
+            {venueDistances.length === 0
+              ? "Linked to more than one venue? Add distance, transport, and travel time for another venue."
+              : `${venueDistances.length} additional venue${venueDistances.length > 1 ? "s" : ""} added.`}
+          </span>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                const next: VenueDistanceEntry[] = [
+                  ...venueDistances,
+                  {
+                    surveyId: "",
+                    venueName: "",
+                    distanceKm: "",
+                    transportMode: "",
+                    travelTimeMinutes: "",
+                    comment: "",
+                  },
+                ];
+                onChange({ venueDistances: next });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/5 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add Venue
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-2 py-3.5 first:pt-0 last:pb-0">
       <div className="grid gap-2.5 md:grid-cols-12 md:items-start">
@@ -1399,6 +1604,29 @@ function HotelQuestionField({
                 </div>
               )}
             </div>
+          )}
+
+          {question.inputType === "venue_select" && (
+            <select
+              disabled={!canEdit}
+              value={String(rawVal)}
+              onChange={(e) => {
+                const selectedId = e.target.value;
+                const found = venues.find((v) => v.id === selectedId);
+                onChange({
+                  value: selectedId,
+                  secondaryValue: found ? found.title : "",
+                });
+              }}
+              className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
+            >
+              <option value="">-- Select venue --</option>
+              {venues.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.referenceNo} — {v.title}
+                </option>
+              ))}
+            </select>
           )}
 
           {question.inputType === "dropdown" && (
@@ -1535,174 +1763,6 @@ function HotelQuestionField({
               value={String(rawVal)}
               onChange={(e) => onChange({ value: e.target.value })}
             />
-          )}
-
-          {question.inputType === "venue_distances" && (
-            <div className="space-y-3">
-              {venueDistances.length === 0 && !canEdit && (
-                <p className="text-xs text-muted-foreground">No additional venues added.</p>
-              )}
-              {venueDistances.map((item, idx) => {
-                const updateItem = (patch: Partial<VenueDistanceEntry>) => {
-                  const next = venueDistances.map((v, i) =>
-                    i === idx ? { ...v, ...patch } : v
-                  );
-                  onChange({ venueDistances: next });
-                };
-                return (
-                  <div
-                    key={`${question.key}-venue-${idx}`}
-                    className="space-y-2.5 rounded-lg border border-border bg-muted/20 p-3"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-primary">
-                        Additional Venue #{idx + 1}
-                      </span>
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = venueDistances.filter((_, i) => i !== idx);
-                            onChange({ venueDistances: next });
-                          }}
-                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-red-600 hover:bg-red-50"
-                          title="Remove venue"
-                        >
-                          <Trash2 className="h-3 w-3" /> Remove
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="grid gap-2.5 sm:grid-cols-2">
-                      <div className="space-y-1 sm:col-span-2">
-                        <label className="text-[11px] font-medium text-muted-foreground">
-                          Venue
-                        </label>
-                        <select
-                          disabled={!canEdit}
-                          value={item.surveyId ?? ""}
-                          onChange={(e) => {
-                            const selectedId = e.target.value;
-                            const found = venues.find((v) => v.id === selectedId);
-                            updateItem({
-                              surveyId: selectedId || undefined,
-                              venueName: found ? found.title : "",
-                            });
-                          }}
-                          className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
-                        >
-                          <option value="">-- Select venue --</option>
-                          {venues.map((v) => (
-                            <option key={v.id} value={v.id}>
-                              {v.referenceNo} — {v.title}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-muted-foreground">
-                          Distance from venue (km)
-                        </label>
-                        <div className="flex items-center gap-1.5">
-                          <Input
-                            type="text"
-                            disabled={!canEdit}
-                            placeholder="e.g. 4.5 or 8-10"
-                            value={item.distanceKm ?? ""}
-                            onChange={(e) =>
-                              updateItem({
-                                distanceKm: sanitizeNumericRangeInput(e.target.value, true),
-                              })
-                            }
-                            className="font-mono"
-                          />
-                          <span className="shrink-0 text-xs text-muted-foreground">km</span>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-muted-foreground">
-                          Travel time (minutes)
-                        </label>
-                        <div className="flex items-center gap-1.5">
-                          <Input
-                            type="text"
-                            disabled={!canEdit}
-                            placeholder="e.g. 15 or 15-20"
-                            value={item.travelTimeMinutes ?? ""}
-                            onChange={(e) =>
-                              updateItem({
-                                travelTimeMinutes: sanitizeNumericRangeInput(
-                                  e.target.value,
-                                  true
-                                ),
-                              })
-                            }
-                            className="font-mono"
-                          />
-                          <span className="shrink-0 text-xs text-muted-foreground">min</span>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1 sm:col-span-2">
-                        <label className="text-[11px] font-medium text-muted-foreground">
-                          Modes of transportation available
-                        </label>
-                        <select
-                          disabled={!canEdit}
-                          value={item.transportMode ?? ""}
-                          onChange={(e) => updateItem({ transportMode: e.target.value })}
-                          className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm"
-                        >
-                          <option value="">-- Select option --</option>
-                          {TRANSPORT_MODE_OPTIONS.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="space-y-1 sm:col-span-2">
-                        <Input
-                          disabled={!canEdit}
-                          placeholder="Comments / observations for this venue (optional)..."
-                          value={item.comment ?? ""}
-                          onChange={(e) => updateItem({ comment: e.target.value })}
-                          className="h-8 text-xs"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {canEdit && (
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next: VenueDistanceEntry[] = [
-                        ...venueDistances,
-                        {
-                          surveyId: "",
-                          venueName: "",
-                          distanceKm: "",
-                          transportMode: "",
-                          travelTimeMinutes: "",
-                          comment: "",
-                        },
-                      ];
-                      onChange({ venueDistances: next });
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/5 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> Add Venue
-                  </button>
-                </div>
-              )}
-            </div>
           )}
 
           {question.allowComment !== false && (
