@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
+import { hasRole } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
 import {
   canActorDeleteTask,
@@ -70,6 +71,11 @@ export default async function TaskDetailPage({
             body: c.body,
             isClarificationRequest: c.isClarificationRequest,
             createdAt: c.createdAt.toISOString(),
+            isEdited: c.updatedAt.getTime() - c.createdAt.getTime() > 2000,
+            canEdit:
+              c.authorId === actor.userId ||
+              hasRole(actor, "SUPER_ADMIN") ||
+              hasRole(actor, "ADMIN"),
           })),
         }}
       />

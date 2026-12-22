@@ -631,6 +631,60 @@ export async function addTaskComment(
   return comment;
 }
 
+export async function editTaskComment(
+  actor: AuthenticatedActor,
+  input: {
+    commentId: string;
+    body: string;
+  },
+  meta: RequestMetadata
+): Promise<{ id: string; taskId: string }> {
+  const existing = await prisma.taskComment.findUnique({
+    where: { id: input.commentId },
+    select: { id: true, taskId: true, authorId: true, body: true },
+  });
+
+  if (!existing) {
+    throw new DomainNotFoundError("Comment not found.");
+  }
+
+  await assertCanAccessTask(actor, existing.taskId, "view");
+
+  const canEditComment =
+    existing.authorId === actor.userId ||
+    hasRole(actor, "SUPER_ADMIN") ||
+    hasRole(actor, "ADMIN");
+
+  if (!canEditComment) {
+    throw new AuthorizationError(
+      "You can only edit your own comments.",
+      "FORBIDDEN"
+    );
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.taskComment.update({
+      where: { id: existing.id },
+      data: { body: input.body },
+    });
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "TASK_COMMENT_EDITED",
+        entityType: "TaskComment",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        metadata: { taskId: existing.taskId },
+      },
+      tx
+    );
+  });
+
+  return { id: existing.id, taskId: existing.taskId };
+}
+
 export async function reopenCompletedTask(
   actor: AuthenticatedActor,
   taskId: string,

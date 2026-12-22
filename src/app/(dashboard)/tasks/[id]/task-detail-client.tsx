@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { formatDateTimeIST } from "@/lib/utils";
 import {
   addTaskCommentAction,
   deleteTaskAction,
+  editTaskCommentAction,
   postTaskUpdateAction,
   reopenTaskAction,
 } from "@/modules/tasks/actions";
@@ -51,6 +52,8 @@ export function TaskDetailClient({
       body: string;
       isClarificationRequest: boolean;
       createdAt: string;
+      isEdited?: boolean;
+      canEdit?: boolean;
     }>;
   };
   permissions: string[];
@@ -68,6 +71,9 @@ export function TaskDetailClient({
   const [commentBody, setCommentBody] = React.useState("");
   const [targetUserId, setTargetUserId] = React.useState("");
   const [isClarification, setIsClarification] = React.useState(false);
+  const [editingCommentId, setEditingCommentId] = React.useState<string | null>(null);
+  const [editingCommentBody, setEditingCommentBody] = React.useState("");
+  const [savingCommentEdit, setSavingCommentEdit] = React.useState(false);
   const [reopenReason, setReopenReason] = React.useState("");
   const [deleting, setDeleting] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{ type: "ok" | "err"; text: string } | null>(
@@ -118,6 +124,25 @@ export function TaskDetailClient({
           ? "Urgent query posted — ICC, ICCA & ADMIN have been alerted to assist."
           : "Query/comment posted — ICC, ICCA and task members have been notified.",
     });
+    router.refresh();
+  }
+
+  async function handleSaveCommentEdit(commentId: string) {
+    if (!editingCommentBody.trim()) return;
+    setSavingCommentEdit(true);
+    setFeedback(null);
+    const res = await editTaskCommentAction({
+      commentId,
+      body: editingCommentBody.trim(),
+    });
+    setSavingCommentEdit(false);
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+    setEditingCommentId(null);
+    setEditingCommentBody("");
+    setFeedback({ type: "ok", text: "✓ Comment updated." });
     router.refresh();
   }
 
@@ -370,22 +395,70 @@ export function TaskDetailClient({
               {task.comments.length === 0 ? (
                 <p className="text-muted-foreground">No discussion messages yet.</p>
               ) : (
-                task.comments.map((c) => (
-                  <div key={c.id} className="rounded-md border border-border p-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium">{c.authorName}</span>
-                      <div className="flex items-center gap-2">
-                        {c.isClarificationRequest && (
-                          <Badge variant="warning">Clarification Request</Badge>
-                        )}
-                        <span className="font-mono text-[10px] text-muted-foreground">
-                          {formatDateTimeIST(c.createdAt)}
-                        </span>
+                task.comments.map((c) => {
+                  const isEditingThis = editingCommentId === c.id;
+                  return (
+                    <div key={c.id} className="rounded-md border border-border p-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium">{c.authorName}</span>
+                        <div className="flex items-center gap-2">
+                          {c.isClarificationRequest && (
+                            <Badge variant="warning">Clarification Request</Badge>
+                          )}
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            {formatDateTimeIST(c.createdAt)}
+                            {c.isEdited ? " (edited)" : ""}
+                          </span>
+                          {c.canEdit && !isEditingThis && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCommentId(c.id);
+                                setEditingCommentBody(c.body);
+                              }}
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10"
+                            >
+                              <Pencil className="h-3 w-3" /> Edit
+                            </button>
+                          )}
+                        </div>
                       </div>
+                      {isEditingThis ? (
+                        <div className="mt-2 space-y-2">
+                          <textarea
+                            rows={2}
+                            className="w-full rounded-md border border-input bg-card px-2.5 py-1.5 text-sm"
+                            value={editingCommentBody}
+                            onChange={(e) => setEditingCommentBody(e.target.value)}
+                          />
+                          <div className="flex items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={savingCommentEdit || !editingCommentBody.trim()}
+                              onClick={() => handleSaveCommentEdit(c.id)}
+                            >
+                              {savingCommentEdit ? "Saving..." : "Save"}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setEditingCommentId(null);
+                                setEditingCommentBody("");
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="mt-1 whitespace-pre-wrap text-sm">{c.body}</p>
+                      )}
                     </div>
-                    <p className="mt-1 text-sm">{c.body}</p>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </CardContent>

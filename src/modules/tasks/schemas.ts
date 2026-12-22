@@ -35,6 +35,11 @@ export const addTaskCommentSchema = z.object({
   confidentiality: z.nativeEnum(ConfidentialityLevel).default("INTERNAL"),
 });
 
+export const editTaskCommentSchema = z.object({
+  commentId: z.string().uuid(),
+  body: z.string().trim().min(1, "Comment cannot be empty").max(3000),
+});
+
 export const reopenTaskSchema = z.object({
   taskId: z.string().uuid(),
   reason: z.string().trim().min(3, "A reopen reason is required").max(1000),

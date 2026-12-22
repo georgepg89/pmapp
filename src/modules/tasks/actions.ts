@@ -12,6 +12,7 @@ import {
 import {
   addTaskCommentSchema,
   createTaskSchema,
+  editTaskCommentSchema,
   postTaskUpdateSchema,
   reopenTaskSchema,
 } from "@/modules/tasks/schemas";
@@ -20,6 +21,7 @@ import {
   archiveTask,
   createTask,
   deleteTask,
+  editTaskComment,
   postTaskUpdate,
   reopenCompletedTask,
 } from "@/modules/tasks/service";
@@ -80,6 +82,20 @@ export async function addTaskCommentAction(
     revalidatePath("/notifications");
     revalidatePath("/");
     return actionSuccess({ id: comment.id });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function editTaskCommentAction(
+  raw: unknown
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = editTaskCommentSchema.parse(raw);
+    const updated = await editTaskComment(actor, parsed, await getMeta());
+    revalidatePath(`/tasks/${updated.taskId}`);
+    return actionSuccess({ id: updated.id });
   } catch (err) {
     return mapErrorToActionResult(err);
   }
