@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Download, ExternalLink, Upload } from "lucide-react";
+import { Camera, Download, ExternalLink, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { addResearchFindingAction } from "@/modules/surveys/actions";
+import { compressImageIfNeeded } from "@/lib/client-image-compress";
 
 export interface ResearchFindingRow {
   id: string;
@@ -203,14 +204,13 @@ export function SurveyAttachmentsTab({
   );
   const [uploading, setUploading] = React.useState(false);
 
-  async function handleUpload(e: React.FormEvent) {
-    e.preventDefault();
-    if (!file) return;
+  async function uploadSingleFile(rawFile: File) {
     setUploading(true);
     setFeedback(null);
 
+    const prepared = await compressImageIfNeeded(rawFile);
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append("file", prepared);
     formData.append("entityType", "SURVEY");
     formData.append("entityId", surveyId);
     formData.append("surveyId", surveyId);
@@ -232,8 +232,14 @@ export function SurveyAttachmentsTab({
     }
 
     setFile(null);
-    setFeedback({ type: "ok", text: "Document uploaded securely to private storage." });
+    setFeedback({ type: "ok", text: "Photo / document uploaded securely to private storage." });
     router.refresh();
+  }
+
+  async function handleUpload(e: React.FormEvent) {
+    e.preventDefault();
+    if (!file) return;
+    await uploadSingleFile(file);
   }
 
   return (
@@ -241,10 +247,30 @@ export function SurveyAttachmentsTab({
       {canUpload && (
         <Card>
           <CardHeader>
-            <CardTitle>Upload Supporting Document</CardTitle>
-            <CardDescription>
-              Allowed formats: PDF, DOCX, XLSX, JPEG, PNG. Files are validated by binary signature and stored privately.
-            </CardDescription>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle>Upload Photo, Business Card or Document</CardTitle>
+                <CardDescription>
+                  Tap Take Photo on mobile to use your camera, or choose PDF, DOCX, XLSX, JPEG, or PNG files.
+                </CardDescription>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-emerald-700">
+                <Camera className="h-3.5 w-3.5" />
+                {uploading ? "Uploading..." : "Take Photo"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  disabled={uploading}
+                  className="hidden"
+                  onChange={(e) => {
+                    const picked = e.target.files?.[0];
+                    if (picked) void uploadSingleFile(picked);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleUpload} className="flex flex-wrap items-center gap-3">

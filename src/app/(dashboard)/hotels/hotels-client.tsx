@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatDateTimeIST } from "@/lib/utils";
+import { compressImageIfNeeded } from "@/lib/client-image-compress";
 import {
   createHotelAction,
   deleteHotelAction,
@@ -335,7 +336,8 @@ export function HotelsWorkspaceClient({
     let uploadedCount = 0;
     let lastErr: string | null = null;
 
-    for (const file of Array.from(files)) {
+    for (const rawFile of Array.from(files)) {
+      const file = await compressImageIfNeeded(rawFile);
       const fd = new FormData();
       fd.append("file", file);
       fd.append("entityType", "HOTEL");
@@ -759,21 +761,38 @@ export function HotelsWorkspaceClient({
                   </CardDescription>
                 </div>
                 {canUpload && (
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90">
-                    <Upload className="h-3.5 w-3.5" />
-                    {uploadingPhoto ? "Uploading..." : "Attach Photo / File"}
-                    <input
-                      type="file"
-                      multiple
-                      accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
-                      disabled={uploadingPhoto}
-                      className="hidden"
-                      onChange={(e) => {
-                        void handleUploadHotelFiles(e.target.files);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-emerald-700">
+                      <Camera className="h-3.5 w-3.5" />
+                      {uploadingPhoto ? "Uploading..." : "Take Photo"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        disabled={uploadingPhoto}
+                        className="hidden"
+                        onChange={(e) => {
+                          void handleUploadHotelFiles(e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90">
+                      <Upload className="h-3.5 w-3.5" />
+                      {uploadingPhoto ? "Uploading..." : "Attach Photo / File"}
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
+                        disabled={uploadingPhoto}
+                        className="hidden"
+                        onChange={(e) => {
+                          void handleUploadHotelFiles(e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  </div>
                 )}
               </div>
             </CardHeader>
