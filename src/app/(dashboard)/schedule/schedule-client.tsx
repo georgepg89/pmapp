@@ -9,6 +9,7 @@ import {
   Building2,
   CalendarDays,
   Check,
+  CheckSquare,
   Clock,
   MapPin,
   MessageSquare,
@@ -192,22 +193,37 @@ function formatIstDayHeading(dateKey: string, todayKey: string, tomorrowKey: str
   return formatted;
 }
 
+interface ScheduleTaskItem {
+  id: string;
+  referenceNo: string;
+  title: string;
+  status: string;
+  priority: string;
+  dueDate: string | null;
+  startDate: string | null;
+  assigneeIds: string[];
+  assignees: string[];
+}
+
 export function ScheduleClient({
   currentUserId,
   currentUserName,
   teamMembers,
   venues,
+  tasks = [],
   entries,
 }: {
   currentUserId: string;
   currentUserName: string;
   teamMembers: Array<{ id: string; fullName: string; loginId: string; roleLabel: string }>;
   venues: Array<{ id: string; referenceNo: string; title: string }>;
+  tasks?: ScheduleTaskItem[];
   entries: ScheduleEntryItem[];
 }) {
   const router = useRouter();
   const formRef = React.useRef<HTMLDivElement>(null);
   const [viewTab, setViewTab] = React.useState<"upcoming" | "mine" | "past">("upcoming");
+  const [selectedDate, setSelectedDate] = React.useState("");
   const [typeFilter, setTypeFilter] = React.useState<
     "ALL" | "SITE_VISIT" | "HOTEL_VISIT" | "CALL_MEETING" | "OTHER"
   >("ALL");
@@ -276,8 +292,20 @@ export function ScheduleClient({
   );
 
   const visibleEntries = React.useMemo(() => {
-    const base =
-      viewTab === "upcoming"
+    // When a specific date is selected from the calendar, search across ALL entries (past & upcoming)
+    const base = selectedDate
+      ? entries.filter((e) => {
+          const matchesDate = getIstDateKey(e.startAt) === selectedDate;
+          if (!matchesDate) return false;
+          if (viewTab === "mine") {
+            return (
+              e.createdById === currentUserId ||
+              e.participants.some((p) => p.userId === currentUserId)
+            );
+          }
+          return true;
+        })
+      : viewTab === "upcoming"
         ? upcomingEntries
         : viewTab === "mine"
           ? myEntries
@@ -300,7 +328,29 @@ export function ScheduleClient({
         e.participants.some((p) => p.userId === memberFilter)
       );
     });
-  }, [viewTab, upcomingEntries, myEntries, pastEntries, typeFilter, memberFilter]);
+  }, [
+    selectedDate,
+    entries,
+    currentUserId,
+    viewTab,
+    upcomingEntries,
+    myEntries,
+    pastEntries,
+    typeFilter,
+    memberFilter,
+  ]);
+
+  const tasksOnSelectedDate = React.useMemo(() => {
+    if (!selectedDate) return [];
+    return tasks.filter((t) => {
+      const dueKey = t.dueDate ? t.dueDate.slice(0, 10) : null;
+      const startKey = t.startDate ? t.startDate.slice(0, 10) : null;
+      if (dueKey !== selectedDate && startKey !== selectedDate) return false;
+      if (viewTab === "mine" && !t.assigneeIds.includes(currentUserId)) return false;
+      if (memberFilter !== "ALL" && !t.assigneeIds.includes(memberFilter)) return false;
+      return true;
+    });
+  }, [selectedDate, tasks, viewTab, currentUserId, memberFilter]);
 
   const groupedByDay = React.useMemo(() => {
     const groups: Array<{ dateKey: string; items: ScheduleEntryItem[] }> = [];
@@ -839,19 +889,69 @@ export function ScheduleClient({
           </button>
         </div>
 
-        <select
-          className="h-9 rounded-md border border-input bg-card px-2.5 text-xs"
-          value={memberFilter}
-          onChange={(e) => setMemberFilter(e.target.value)}
-        >
-          <option value="ALL">All Team Members</option>
-          {teamMembers.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.fullName} {m.roleLabel ? `(${m.roleLabel})` : ""}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 rounded-md border border-input bg-card px-2 py-1">
+            <CalendarDays className="h-3.5 w-3.5 text-primary" />
+            <span className="text-xs font-medium text-muted-foreground">Date:</span>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="h-7 bg-transparent text-xs font-medium text-foreground focus:outline-none"
+              title="Select any past, today, or future date"
+            />
+            {selectedDate ? (
+              <button
+                type="button"
+                onClick={() => setSelectedDate("")}
+                className="rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                title="Clear date filter"
+              >
+                × Clear
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSelectedDate(todayKey)}
+                className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary hover:text-primary-foreground"
+              >
+                Today
+              </button>
+            )}
+          </div>
+
+          <select
+            className="h-9 rounded-md border border-input bg-card px-2.5 text-xs"
+            value={memberFilter}
+            onChange={(e) => setMemberFilter(e.target.value)}
+          >
+            <option value="ALL">All Team Members</option>
+            {teamMembers.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.fullName} {m.roleLabel ? `(${m.roleLabel})` : ""}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+
+      {selectedDate && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-xs text-blue-950">
+          <span>
+            Showing schedule &amp; tasks for{" "}
+            <strong>{formatIstDayHeading(selectedDate, todayKey, tomorrowKey)}</strong> (
+            {visibleEntries.length} appointment{visibleEntries.length === 1 ? "" : "s"},{" "}
+            {tasksOnSelectedDate.length} task{tasksOnSelectedDate.length === 1 ? "" : "s"})
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedDate("")}
+            className="font-semibold text-blue-700 hover:underline"
+          >
+            Show All Dates
+          </button>
+        </div>
+      )}
 
       {/* Color-Coded Type Filter Legend */}
       <div className="flex flex-wrap items-center gap-2">
@@ -887,12 +987,62 @@ export function ScheduleClient({
         ))}
       </div>
 
+      {/* Tasks Scheduled / Due on Selected Calendar Date */}
+      {selectedDate && tasksOnSelectedDate.length > 0 && (
+        <Card className="border-indigo-200 bg-indigo-50/30">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base text-indigo-950">
+              <CheckSquare className="h-4 w-4 text-indigo-600" />
+              Tasks on {formatIstDayHeading(selectedDate, todayKey, tomorrowKey)} (
+              {tasksOnSelectedDate.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {tasksOnSelectedDate.map((t) => (
+              <div
+                key={t.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-indigo-100 bg-white px-3 py-2 text-xs"
+              >
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-semibold text-primary">{t.referenceNo}</span>
+                    <span className="font-semibold text-foreground">{t.title}</span>
+                    <Badge variant={t.status === "COMPLETED" ? "success" : "outline"}>
+                      {t.status.replace(/_/g, " ")}
+                    </Badge>
+                    <Badge
+                      variant={
+                        t.priority === "CRITICAL" || t.priority === "HIGH"
+                          ? "destructive"
+                          : "secondary"
+                      }
+                    >
+                      {t.priority}
+                    </Badge>
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    Assignees: {t.assignees.length > 0 ? t.assignees.join(", ") : "Unassigned"}
+                  </div>
+                </div>
+                <Link
+                  href={`/tasks/${t.id}`}
+                  className="rounded-md bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground"
+                >
+                  View →
+                </Link>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Grouped Schedule List */}
       {groupedByDay.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-muted-foreground">
-            No appointments or work plans scheduled here yet. Click{" "}
-            <strong>+ Add Appointment / Plan</strong> to add your coming days schedule.
+            {selectedDate
+              ? `No appointments scheduled on ${formatIstDayHeading(selectedDate, todayKey, tomorrowKey)}.`
+              : "No appointments or work plans scheduled here yet. Click + Add Appointment / Plan to add your coming days schedule."}
           </CardContent>
         </Card>
       ) : (

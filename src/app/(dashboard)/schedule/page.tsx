@@ -6,12 +6,13 @@ import {
   listTeamScheduleEntries,
 } from "@/modules/schedule/service";
 import { listSurveys } from "@/modules/surveys/service";
+import { listAuthorizedTasks } from "@/modules/tasks/service";
 import { ScheduleClient } from "./schedule-client";
 
 export default async function SchedulePage() {
   const actor = await requireSession();
 
-  const [entries, teamMembers, venues] = await Promise.all([
+  const [entries, teamMembers, venues, tasks] = await Promise.all([
     listTeamScheduleEntries(),
     prisma.user.findMany({
       where: { isActive: true },
@@ -24,6 +25,7 @@ export default async function SchedulePage() {
       },
     }),
     hasPermission(actor, "survey:view") ? listSurveys(actor) : Promise.resolve([]),
+    hasPermission(actor, "task:view") ? listAuthorizedTasks(actor) : Promise.resolve([]),
   ]);
 
   return (
@@ -41,6 +43,19 @@ export default async function SchedulePage() {
         referenceNo: v.referenceNo,
         title: v.title,
       }))}
+      tasks={tasks
+        .filter((t) => t.dueDate !== null || t.startDate !== null)
+        .map((t) => ({
+          id: t.id,
+          referenceNo: t.referenceNo,
+          title: t.title,
+          status: t.status,
+          priority: t.priority,
+          dueDate: t.dueDate ? t.dueDate.toISOString() : null,
+          startDate: t.startDate ? t.startDate.toISOString() : null,
+          assigneeIds: t.assignments.map((a) => a.user.id),
+          assignees: t.assignments.map((a) => a.user.fullName),
+        }))}
       entries={entries.map((e) => ({
         id: e.id,
         title: e.title,
