@@ -281,9 +281,7 @@ export function TaskDetailClient({
                       <option value="IN_PROGRESS">In Progress</option>
                       <option value="AWAITING_RESPONSE">Awaiting Response</option>
                       <option value="UNDER_REVIEW">Under Review</option>
-                      {permSet.has("task:review_complete") && (
-                        <option value="COMPLETED">Completed (Reviewed)</option>
-                      )}
+                      <option value="COMPLETED">Completed</option>
                       <option value="CANCELLED">Cancelled</option>
                     </select>
                     <Input

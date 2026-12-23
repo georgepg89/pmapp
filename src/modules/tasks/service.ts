@@ -353,10 +353,6 @@ export async function postTaskUpdate(
     );
   }
 
-  if (input.newStatus === "COMPLETED") {
-    assertPermission(actor, "task:review_complete");
-  }
-
   const nextStatus = input.newStatus ?? existing.status;
 
   const pushRecipientIds = await prisma.$transaction(async (tx) => {
