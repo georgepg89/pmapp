@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/prisma";
 import {
   canActorCompleteSchedule,
   canActorDeleteSchedule,
+  isAdminOnlyAccount,
   listTeamScheduleEntries,
 } from "@/modules/schedule/service";
 import { listSurveys } from "@/modules/surveys/service";
@@ -22,7 +23,7 @@ export default async function SchedulePage() {
         id: true,
         fullName: true,
         loginId: true,
-        rolesAssigned: { include: { role: { select: { name: true } } } },
+        rolesAssigned: { include: { role: { select: { code: true, name: true } } } },
       },
     }),
     hasPermission(actor, "survey:view") ? listSurveys(actor) : Promise.resolve([]),
@@ -33,12 +34,14 @@ export default async function SchedulePage() {
     <ScheduleClient
       currentUserId={actor.userId}
       currentUserName={actor.fullName}
-      teamMembers={teamMembers.map((m) => ({
-        id: m.id,
-        fullName: m.fullName,
-        loginId: m.loginId,
-        roleLabel: m.rolesAssigned.map((r) => r.role.name).join(", "),
-      }))}
+      teamMembers={teamMembers
+        .filter((m) => !isAdminOnlyAccount(m))
+        .map((m) => ({
+          id: m.id,
+          fullName: m.fullName,
+          loginId: m.loginId,
+          roleLabel: m.rolesAssigned.map((r) => r.role.name).join(", "),
+        }))}
       venues={venues.map((v) => ({
         id: v.id,
         referenceNo: v.referenceNo,
@@ -82,14 +85,16 @@ export default async function SchedulePage() {
           participantUserIds: e.participants.map((p) => p.userId),
         }),
         canDelete: canActorDeleteSchedule(actor, { createdById: e.createdById }),
-        participants: e.participants.map((p) => ({
-          id: p.id,
-          userId: p.userId,
-          fullName: p.user.fullName,
-          responseStatus: p.responseStatus,
-          responseNote: p.responseNote,
-          respondedAt: p.respondedAt ? p.respondedAt.toISOString() : null,
-        })),
+        participants: e.participants
+          .filter((p) => !isAdminOnlyAccount(p.user))
+          .map((p) => ({
+            id: p.id,
+            userId: p.userId,
+            fullName: p.user.fullName,
+            responseStatus: p.responseStatus,
+            responseNote: p.responseNote,
+            respondedAt: p.respondedAt ? p.respondedAt.toISOString() : null,
+          })),
         comments: e.comments.map((c) => ({
           id: c.id,
           authorId: c.authorId,

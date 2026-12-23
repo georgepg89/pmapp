@@ -41,6 +41,32 @@ export function canActorCompleteSchedule(
   );
 }
 
+export function isAdminOnlyAccount(user: {
+  fullName?: string | null;
+  rolesAssigned?: Array<{ role: { code: string } }>;
+}): boolean {
+  if (user.fullName && user.fullName.trim().toUpperCase() === "ADMIN") {
+    return true;
+  }
+  const codes = (user.rolesAssigned ?? []).map((r) => r.role.code);
+  if (codes.length === 0) return false;
+  return codes.every((c) => c === "SUPER_ADMIN" || c === "ADMIN");
+}
+
+async function filterNonAdminUserIds(userIds: string[]): Promise<string[]> {
+  if (userIds.length === 0) return [];
+  const users = await prisma.user.findMany({
+    where: { id: { in: userIds }, isActive: true },
+    select: {
+      id: true,
+      fullName: true,
+      rolesAssigned: { include: { role: { select: { code: true } } } },
+    },
+  });
+  const allowedSet = new Set(users.filter((u) => !isAdminOnlyAccount(u)).map((u) => u.id));
+  return userIds.filter((id) => allowedSet.has(id));
+}
+
 export async function listTeamScheduleEntries() {
   return prisma.teamScheduleEntry.findMany({
     where: { deletedAt: null },
@@ -52,7 +78,14 @@ export async function listTeamScheduleEntries() {
       participants: {
         orderBy: { createdAt: "asc" },
         include: {
-          user: { select: { id: true, fullName: true, loginId: true } },
+          user: {
+            select: {
+              id: true,
+              fullName: true,
+              loginId: true,
+              rolesAssigned: { include: { role: { select: { code: true } } } },
+            },
+          },
         },
       },
       comments: {
@@ -79,9 +112,10 @@ export async function createScheduleEntry(
   },
   meta: RequestMetadata
 ) {
-  const uniqueInvitees = Array.from(new Set(input.participantIds)).filter(
+  const rawInvitees = Array.from(new Set(input.participantIds)).filter(
     (id) => id !== actor.userId
   );
+  const uniqueInvitees = await filterNonAdminUserIds(rawInvitees);
   const whenIst = formatDateTimeIST(input.startAt);
   const typeLabel = SCHEDULE_TYPE_LABELS[input.entryType] ?? "Appointment";
 
@@ -193,9 +227,10 @@ export async function updateScheduleEntry(
     );
   }
 
-  const nextInvitees = Array.from(new Set(input.participantIds)).filter(
+  const rawNextInvitees = Array.from(new Set(input.participantIds)).filter(
     (id) => id !== existing.createdById
   );
+  const nextInvitees = await filterNonAdminUserIds(rawNextInvitees);
   const existingInviteeSet = new Set(existing.participants.map((p) => p.userId));
   const nextInviteeSet = new Set(nextInvitees);
 
