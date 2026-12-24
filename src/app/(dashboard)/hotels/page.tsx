@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
+import { signHotelQuestionnaireToken } from "@/lib/hotels/questionnaire-token";
 import { canActorDeleteHotel, listAuthorizedHotels } from "@/modules/hotels/service";
 import type { HotelChecklistResponsesMap } from "@/modules/hotels/hotel-checklist-spec";
 import { listSurveys } from "@/modules/surveys/service";
@@ -123,6 +124,7 @@ export default async function HotelsPage({
           inspectedByName: h.inspectedBy?.fullName ?? null,
           inspectedAt: h.inspectedAt ? h.inspectedAt.toISOString() : null,
           canDelete: canActorDeleteHotel(actor, { createdById: h.createdById }),
+          shareSig: signHotelQuestionnaireToken(h.id),
           attachments: attachmentsByHotel.get(h.id) ?? [],
         };
       })}

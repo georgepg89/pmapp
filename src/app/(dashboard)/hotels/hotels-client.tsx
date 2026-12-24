@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   FileText,
   LayoutList,
+  Link2,
   MessageSquarePlus,
   Plus,
   Save,
@@ -83,6 +84,7 @@ interface HotelRecord {
   inspectedByName: string | null;
   inspectedAt: string | null;
   canDelete: boolean;
+  shareSig?: string;
   attachments: HotelAttachmentItem[];
 }
 
@@ -409,6 +411,26 @@ export function HotelsWorkspaceClient({
     setIsDirty(true);
   }
 
+  async function copyShareLink(hotel?: HotelRecord) {
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "https://pmapp-nu.vercel.app";
+    const url =
+      hotel && hotel.shareSig
+        ? `${origin}/hotel-questionnaire?h=${encodeURIComponent(hotel.id)}&sig=${encodeURIComponent(hotel.shareSig)}`
+        : `${origin}/hotel-questionnaire`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setFeedback({
+        type: "ok",
+        text: hotel
+          ? `✓ Questionnaire link copied for "${hotel.name}"! Share it on WhatsApp or Email: ${url}`
+          : `✓ Universal Hotel Questionnaire link copied! Share it with any hotel: ${url}`,
+      });
+    } catch {
+      window.prompt("Copy this Hotel Questionnaire link:", url);
+    }
+  }
+
   return (
     <div ref={topRef} className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -420,20 +442,31 @@ export function HotelsWorkspaceClient({
             Link hotels to each proposed venue, complete field inspections in ₹ INR, compare side-by-side, and export Venue + Hotels reports.
           </p>
         </div>
-        {canCreate && (
+        <div className="flex flex-wrap items-center gap-2">
           <Button
-            onClick={() => {
-              setActiveHotelId("");
-              if (venueFilter !== "ALL" && venueFilter !== "UNLINKED") {
-                setNewSurveyIds([venueFilter]);
-              }
-              setShowCreate((v) => !v);
-            }}
+            type="button"
+            variant="outline"
+            onClick={() => void copyShareLink()}
+            title="Copy public Hotel Questionnaire link to share with any hotel"
           >
-            <Plus className="h-4 w-4" />
-            {showCreate ? "Cancel" : "Add Hotel Inspection"}
+            <Link2 className="h-4 w-4" />
+            Copy Hotel Form Link
           </Button>
-        )}
+          {canCreate && (
+            <Button
+              onClick={() => {
+                setActiveHotelId("");
+                if (venueFilter !== "ALL" && venueFilter !== "UNLINKED") {
+                  setNewSurveyIds([venueFilter]);
+                }
+                setShowCreate((v) => !v);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              {showCreate ? "Cancel" : "Add Hotel Inspection"}
+            </Button>
+          )}
+        </div>
       </div>
 
       {feedback && (
@@ -1084,6 +1117,15 @@ export function HotelsWorkspaceClient({
                       </td>
                       <td className="py-3 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void copyShareLink(h)}
+                            className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
+                            title={`Copy pre-filled questionnaire link for ${h.name}`}
+                          >
+                            <Link2 className="h-3 w-3" />
+                            Share Form
+                          </button>
                           <button
                             type="button"
                             onClick={() => setActiveHotelId(isOpen ? "" : h.id)}
