@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MapPin, Plus, Trash2 } from "lucide-react";
+import { FileText, Link2, MapPin, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,6 +37,7 @@ interface SurveySummary {
   checklistCount: number;
   taskCount: number;
   canDelete: boolean;
+  shareSig?: string;
 }
 
 export function SurveysListClient({
@@ -141,6 +142,27 @@ export function SurveysListClient({
     router.refresh();
   }
 
+  const [shareFeedback, setShareFeedback] = React.useState<string | null>(null);
+
+  async function copyVenueFormLink(survey?: SurveySummary) {
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "https://pmapp-nu.vercel.app";
+    const url =
+      survey && survey.shareSig
+        ? `${origin}/venue-questionnaire?v=${encodeURIComponent(survey.id)}&sig=${encodeURIComponent(survey.shareSig)}`
+        : `${origin}/venue-questionnaire`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareFeedback(
+        survey
+          ? `✓ Venue Questionnaire link copied for "${survey.title}"! Share it on WhatsApp or Email: ${url}`
+          : `✓ Universal Venue Questionnaire link copied! Share it with any venue: ${url}`
+      );
+    } catch {
+      window.prompt("Copy this Venue Questionnaire link:", url);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -152,13 +174,37 @@ export function SurveysListClient({
             Compare Indoor, Exhibition &amp; Outdoor venues — multi-sub-venue inspections, combined ₹ cost calculations, and negotiations.
           </p>
         </div>
-        {canCreate && (
-          <Button onClick={() => setShowCreate((v) => !v)}>
-            <Plus className="h-4 w-4" />
-            {showCreate ? "Cancel" : "Add Candidate Venue"}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void copyVenueFormLink()}
+            title="Copy public Venue Questionnaire link to share with any venue"
+          >
+            <Link2 className="h-4 w-4" />
+            Copy Venue Form Link
           </Button>
-        )}
+          {canCreate && (
+            <Button onClick={() => setShowCreate((v) => !v)}>
+              <Plus className="h-4 w-4" />
+              {showCreate ? "Cancel" : "Add Candidate Venue"}
+            </Button>
+          )}
+        </div>
       </div>
+
+      {shareFeedback && (
+        <div className="flex items-center justify-between gap-2 rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm font-medium text-emerald-900">
+          <span className="break-all">{shareFeedback}</span>
+          <button
+            type="button"
+            onClick={() => setShareFeedback(null)}
+            className="shrink-0 text-xs underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Venue Type Summary Pills */}
       <div className="flex flex-wrap gap-2">
@@ -382,6 +428,23 @@ export function SurveysListClient({
                       </td>
                       <td className="py-3 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          <a
+                            href={`/api/surveys/${s.id}/questionnaire-docx`}
+                            className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+                            title={`Download Word (.docx) Questionnaire for ${s.title}`}
+                          >
+                            <FileText className="h-3 w-3" />
+                            Word
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => void copyVenueFormLink(s)}
+                            className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
+                            title={`Copy pre-filled questionnaire link for ${s.title}`}
+                          >
+                            <Link2 className="h-3 w-3" />
+                            Share Form
+                          </button>
                           <Link
                             href={`/surveys/${s.id}?tab=checklist`}
                             className="inline-flex items-center rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"

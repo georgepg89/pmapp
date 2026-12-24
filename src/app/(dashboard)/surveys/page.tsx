@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
+import { signVenueQuestionnaireToken } from "@/lib/surveys/venue-questionnaire-token";
 import { canActorDeleteSurvey, listSurveys } from "@/modules/surveys/service";
 import { formatInr } from "@/modules/surveys/sub-venue-spec";
 import { SurveysListClient } from "./surveys-list-client";
@@ -76,6 +77,7 @@ export default async function SurveysPage() {
           checklistCount: s._count.checklistResponses,
           taskCount: s._count.tasks,
           canDelete: canActorDeleteSurvey(actor, { ownerId: s.owner.id }),
+          shareSig: signVenueQuestionnaireToken(s.id),
         };
       })}
     />

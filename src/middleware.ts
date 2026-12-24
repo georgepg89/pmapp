@@ -7,6 +7,8 @@ const PUBLIC_PATHS = [
   "/api/health",
   "/hotel-questionnaire",
   "/api/public/hotel-questionnaire",
+  "/venue-questionnaire",
+  "/api/public/venue-questionnaire",
   "/manifest.json",
   "/sw.js",
   "/icons",
