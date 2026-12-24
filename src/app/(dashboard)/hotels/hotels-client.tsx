@@ -1117,6 +1117,14 @@ export function HotelsWorkspaceClient({
                       </td>
                       <td className="py-3 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          <a
+                            href={`/api/hotels/${h.id}/questionnaire-docx`}
+                            className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+                            title={`Download Word (.docx) Questionnaire for ${h.name}`}
+                          >
+                            <FileText className="h-3 w-3" />
+                            Word
+                          </a>
                           <button
                             type="button"
                             onClick={() => void copyShareLink(h)}
