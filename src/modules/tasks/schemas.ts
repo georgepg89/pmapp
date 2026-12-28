@@ -44,3 +44,16 @@ export const reopenTaskSchema = z.object({
   taskId: z.string().uuid(),
   reason: z.string().trim().min(3, "A reopen reason is required").max(1000),
 });
+
+export const reassignTaskSchema = z.object({
+  taskId: z.string().uuid(),
+  assigneeIds: z.array(z.string().uuid()).min(1, "Select at least one user to assign"),
+  dueDate: z
+    .union([z.string().trim(), z.null(), z.undefined()])
+    .transform((v) => {
+      if (!v) return null;
+      const d = new Date(v.length === 10 ? `${v}T18:00:00+05:30` : v);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }),
+  note: z.string().trim().max(500).optional().or(z.literal("")),
+});

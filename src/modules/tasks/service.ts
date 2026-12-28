@@ -681,6 +681,146 @@ export async function editTaskComment(
   return { id: existing.id, taskId: existing.taskId };
 }
 
+export async function reassignTask(
+  actor: AuthenticatedActor,
+  input: {
+    taskId: string;
+    assigneeIds: string[];
+    dueDate: Date | null;
+    note?: string;
+  },
+  meta: RequestMetadata
+) {
+  assertPermission(actor, "task:assign");
+  const existing = await assertCanAccessTask(actor, input.taskId, "edit");
+
+  if (existing.status === "COMPLETED") {
+    throw new DomainConflictError(
+      "Completed tasks cannot be reassigned directly. Reopen the task first."
+    );
+  }
+
+  const uniqueAssignees = Array.from(new Set(input.assigneeIds));
+  const previousAssigneeIds = new Set(existing.assignments.map((a) => a.userId));
+  const newlyAssignedIds = uniqueAssignees.filter((id) => !previousAssigneeIds.has(id));
+  const oldDueStr = existing.dueDate ? existing.dueDate.toISOString().slice(0, 10) : "Unscheduled";
+  const newDueStr = input.dueDate ? input.dueDate.toISOString().slice(0, 10) : "Unscheduled";
+  const dueDateChanged = oldDueStr !== newDueStr;
+
+  const targetUsers = await prisma.user.findMany({
+    where: { id: { in: uniqueAssignees }, isActive: true },
+    select: { id: true, fullName: true },
+  });
+  const assigneeNames = targetUsers.map((u) => u.fullName).join(", ");
+  const noteText = input.note?.trim() || "";
+
+  const summaryParts = [`Reassigned to ${assigneeNames || "selected user(s)"}`];
+  if (dueDateChanged) {
+    summaryParts.push(`Due date updated: ${oldDueStr} → ${newDueStr}`);
+  }
+  if (noteText) {
+    summaryParts.push(`Note: ${noteText}`);
+  }
+  const updateSummary = summaryParts.join(" • ");
+
+  const notifyIds = new Set<string>(
+    dueDateChanged ? uniqueAssignees : newlyAssignedIds
+  );
+  notifyIds.delete(actor.userId);
+  const recipientIds = Array.from(notifyIds);
+
+  const isConfidential =
+    existing.confidentiality === "CONFIDENTIAL" ||
+    existing.confidentiality === "HIGHLY_CONFIDENTIAL";
+
+  await prisma.$transaction(async (tx) => {
+    await tx.taskAssignment.deleteMany({
+      where: { taskId: existing.id },
+    });
+
+    await tx.taskAssignment.createMany({
+      data: uniqueAssignees.map((userId, index) => ({
+        taskId: existing.id,
+        userId,
+        isPrimary: index === 0,
+        assignedById: actor.userId,
+      })),
+    });
+
+    const nextStatus = existing.status === "OPEN" ? "ASSIGNED" : existing.status;
+
+    await tx.task.update({
+      where: { id: existing.id },
+      data: {
+        dueDate: input.dueDate,
+        status: nextStatus,
+      },
+    });
+
+    await tx.taskUpdate.create({
+      data: {
+        taskId: existing.id,
+        authorId: actor.userId,
+        previousStatus: existing.status,
+        newStatus: nextStatus,
+        summary: updateSummary,
+      },
+    });
+
+    if (recipientIds.length > 0) {
+      const ts = Date.now();
+      await tx.notification.createMany({
+        data: recipientIds.map((recipientId) => ({
+          recipientId,
+          type: "TASK_ASSIGNED",
+          title: isConfidential
+            ? "Confidential task reassigned"
+            : `Task reassigned: ${existing.referenceNo}`,
+          message: isConfidential
+            ? "A confidential task has been assigned or updated for you. Sign in to view details."
+            : `${actor.fullName} reassigned "${existing.title}" to you${dueDateChanged ? ` (New due date: ${newDueStr})` : ""}${noteText ? ` — ${noteText}` : ""}.`,
+          entityType: "TASK",
+          entityId: existing.id,
+          actionUrl: `/tasks/${existing.id}`,
+          dedupeKey: `task-reassign:${existing.id}:${recipientId}:${ts}`,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "TASK_REASSIGNED",
+        entityType: "Task",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        previousValue: {
+          assigneeIds: Array.from(previousAssigneeIds),
+          dueDate: oldDueStr,
+        },
+        newValue: {
+          assigneeIds: uniqueAssignees,
+          dueDate: newDueStr,
+          note: noteText || null,
+        },
+      },
+      tx
+    );
+  });
+
+  if (recipientIds.length > 0) {
+    await sendPushToUsers(recipientIds, {
+      title: `Task Reassigned: ${existing.referenceNo}`,
+      body: `${actor.fullName} assigned "${existing.title}"${dueDateChanged ? ` (Due: ${newDueStr})` : ""}`,
+      url: `/tasks/${existing.id}`,
+      tag: `task-reassign-${existing.id}`,
+      confidentiality: existing.confidentiality,
+    }).catch(() => {});
+  }
+}
+
 export async function reopenCompletedTask(
   actor: AuthenticatedActor,
   taskId: string,

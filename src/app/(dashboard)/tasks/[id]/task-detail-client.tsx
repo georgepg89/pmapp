@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, Calendar, Pencil, RotateCcw, Trash2, UserPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +14,7 @@ import {
   deleteTaskAction,
   editTaskCommentAction,
   postTaskUpdateAction,
+  reassignTaskAction,
   reopenTaskAction,
 } from "@/modules/tasks/actions";
 
@@ -21,7 +22,9 @@ export function TaskDetailClient({
   task,
   permissions,
   teamMembers = [],
+  assignableUsers = [],
   canEdit = false,
+  canReassign = false,
   canReopen = false,
   canDelete = false,
 }: {
@@ -58,7 +61,9 @@ export function TaskDetailClient({
   };
   permissions: string[];
   teamMembers?: Array<{ id: string; fullName: string; roleLabel: string }>;
+  assignableUsers?: Array<{ id: string; fullName: string; roleLabel: string }>;
   canEdit?: boolean;
+  canReassign?: boolean;
   canReopen?: boolean;
   canDelete?: boolean;
 }) {
@@ -76,9 +81,46 @@ export function TaskDetailClient({
   const [savingCommentEdit, setSavingCommentEdit] = React.useState(false);
   const [reopenReason, setReopenReason] = React.useState("");
   const [deleting, setDeleting] = React.useState(false);
+  const [showReassign, setShowReassign] = React.useState(false);
+  const [reassignIds, setReassignIds] = React.useState<string[]>(() =>
+    task.assignees.map((a) => a.id)
+  );
+  const [newDueDate, setNewDueDate] = React.useState(() =>
+    task.dueDate ? task.dueDate.slice(0, 10) : ""
+  );
+  const [reassignNote, setReassignNote] = React.useState("");
+  const [savingReassign, setSavingReassign] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
+
+  async function handleReassign(e: React.FormEvent) {
+    e.preventDefault();
+    if (reassignIds.length === 0) {
+      setFeedback({ type: "err", text: "Please select at least one user to assign." });
+      return;
+    }
+    setSavingReassign(true);
+    setFeedback(null);
+    const res = await reassignTaskAction({
+      taskId: task.id,
+      assigneeIds: reassignIds,
+      dueDate: newDueDate || null,
+      note: reassignNote,
+    });
+    setSavingReassign(false);
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+    setShowReassign(false);
+    setReassignNote("");
+    setFeedback({
+      type: "ok",
+      text: "✓ Task reassigned and due date updated! The assigned team member(s) have been notified.",
+    });
+    router.refresh();
+  }
 
   async function handleUpdate(e: React.FormEvent) {
     e.preventDefault();
@@ -244,10 +286,112 @@ export function TaskDetailClient({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="text-xs text-muted-foreground">
-              Assignees: {task.assignees.map((a) => a.fullName).join(", ") || "None"} • Due:{" "}
-              {task.dueDate ? task.dueDate.slice(0, 10) : "Unscheduled"}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <div>
+                Assignees:{" "}
+                <strong className="text-foreground">
+                  {task.assignees.map((a) => a.fullName).join(", ") || "None"}
+                </strong>{" "}
+                • Due:{" "}
+                <strong className="text-foreground">
+                  {task.dueDate ? task.dueDate.slice(0, 10) : "Unscheduled"}
+                </strong>
+              </div>
+              {canReassign && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReassignIds(task.assignees.map((a) => a.id));
+                    setNewDueDate(task.dueDate ? task.dueDate.slice(0, 10) : "");
+                    setShowReassign((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  {showReassign ? "Cancel" : "Reassign / Due Date"}
+                </button>
+              )}
             </div>
+
+            {showReassign && canReassign && (
+              <form
+                onSubmit={handleReassign}
+                className="space-y-3 rounded-md border border-blue-200 bg-blue-50/50 p-3"
+              >
+                <div className="text-xs font-semibold text-blue-950">
+                  Reassign Task &amp; Update Due Date
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium text-blue-900">
+                    Select Assignee(s) *
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {assignableUsers.map((u) => {
+                      const active = reassignIds.includes(u.id);
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() =>
+                            setReassignIds((prev) =>
+                              prev.includes(u.id)
+                                ? prev.filter((id) => id !== u.id)
+                                : [...prev, u.id]
+                            )
+                          }
+                          className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            active
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-white text-foreground hover:bg-accent"
+                          }`}
+                        >
+                          {active ? "✓ " : ""}
+                          {u.fullName}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-1 text-[11px] font-medium text-blue-900">
+                      <Calendar className="h-3 w-3" /> New Due Date
+                    </label>
+                    <Input
+                      type="date"
+                      value={newDueDate}
+                      onChange={(e) => setNewDueDate(e.target.value)}
+                      className="h-8 bg-white text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-blue-900">
+                      Note / Reason (optional)
+                    </label>
+                    <Input
+                      placeholder="e.g. Handing over for follow-up..."
+                      value={reassignNote}
+                      onChange={(e) => setReassignNote(e.target.value)}
+                      className="h-8 bg-white text-xs"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="submit" size="sm" disabled={savingReassign}>
+                    <UserPlus className="h-3.5 w-3.5" />
+                    {savingReassign ? "Saving..." : "Save Reassignment"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowReassign(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            )}
 
             {task.status === "COMPLETED" && canReopen ? (
               <form onSubmit={handleReopen} className="space-y-2 border-t pt-3">

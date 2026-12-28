@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
-import { hasRole } from "@/lib/authz/permissions";
+import { hasPermission, hasRole } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
+import { isAdminOnlyAccount } from "@/modules/schedule/service";
 import {
   canActorDeleteTask,
   canActorReopenTask,
@@ -18,25 +19,38 @@ export default async function TaskDetailPage({
   const { id } = await params;
 
   try {
-    const [task, teamMembers] = await Promise.all([
+    const [task, allActiveUsers] = await Promise.all([
       getTaskDetail(actor, id),
       prisma.user.findMany({
-        where: { isActive: true, id: { not: actor.userId } },
+        where: { isActive: true },
         orderBy: { fullName: "asc" },
         select: {
           id: true,
           fullName: true,
-          rolesAssigned: { include: { role: { select: { name: true } } } },
+          rolesAssigned: { include: { role: { select: { code: true, name: true } } } },
         },
       }),
     ]);
+    const teamMembers = allActiveUsers.filter((m) => m.id !== actor.userId);
+    const assignableUsers = allActiveUsers.filter((m) => !isAdminOnlyAccount(m));
+    const canReassign =
+      task.canEdit &&
+      task.status !== "COMPLETED" &&
+      hasPermission(actor, "task:assign");
+
     return (
       <TaskDetailClient
         permissions={Array.from(actor.permissions)}
         canEdit={task.canEdit}
+        canReassign={canReassign}
         canReopen={canActorReopenTask(actor, task)}
         canDelete={canActorDeleteTask(actor, task)}
         teamMembers={teamMembers.map((m) => ({
+          id: m.id,
+          fullName: m.fullName,
+          roleLabel: m.rolesAssigned.map((r) => r.role.name).join(", "),
+        }))}
+        assignableUsers={assignableUsers.map((m) => ({
           id: m.id,
           fullName: m.fullName,
           roleLabel: m.rolesAssigned.map((r) => r.role.name).join(", "),

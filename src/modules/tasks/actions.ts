@@ -14,6 +14,7 @@ import {
   createTaskSchema,
   editTaskCommentSchema,
   postTaskUpdateSchema,
+  reassignTaskSchema,
   reopenTaskSchema,
 } from "@/modules/tasks/schemas";
 import {
@@ -23,6 +24,7 @@ import {
   deleteTask,
   editTaskComment,
   postTaskUpdate,
+  reassignTask,
   reopenCompletedTask,
 } from "@/modules/tasks/service";
 
@@ -96,6 +98,25 @@ export async function editTaskCommentAction(
     const updated = await editTaskComment(actor, parsed, await getMeta());
     revalidatePath(`/tasks/${updated.taskId}`);
     return actionSuccess({ id: updated.id });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function reassignTaskAction(
+  raw: unknown
+): Promise<ActionResult<{ reassigned: true }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = reassignTaskSchema.parse(raw);
+    await reassignTask(actor, parsed, await getMeta());
+    revalidatePath("/tasks");
+    revalidatePath("/my-tasks");
+    revalidatePath(`/tasks/${parsed.taskId}`);
+    revalidatePath("/schedule");
+    revalidatePath("/notifications");
+    revalidatePath("/");
+    return actionSuccess({ reassigned: true });
   } catch (err) {
     return mapErrorToActionResult(err);
   }
