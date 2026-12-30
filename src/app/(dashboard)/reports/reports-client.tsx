@@ -1,13 +1,27 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Download, FileSpreadsheet, FileText, Plus } from "lucide-react";
+import {
+  Download,
+  ExternalLink,
+  FileSpreadsheet,
+  FileText,
+  Plus,
+  Presentation,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { generateWeeklyReportAction } from "@/modules/reports/actions";
+
+function formatInr(amount: number): string {
+  return `₹${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(
+    Math.round(amount || 0)
+  )}`;
+}
 
 export function ReportsWorkspaceClient({
   reports,
@@ -33,6 +47,9 @@ export function ReportsWorkspaceClient({
     title: string;
     locationName: string;
     subVenueCount: number;
+    selectedSubVenueCount: number;
+    totalSeating: number;
+    grandTotalInr: number;
     hotelCount: number;
   }>;
   canGenerate: boolean;
@@ -40,6 +57,8 @@ export function ReportsWorkspaceClient({
 }) {
   const router = useRouter();
   const [selectedVenueId, setSelectedVenueId] = React.useState(venues[0]?.id ?? "");
+  const selectedVenue = venues.find((v) => v.id === selectedVenueId) ?? venues[0];
+
   const today = new Date().toISOString().slice(0, 10);
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
     .toISOString()
@@ -73,7 +92,7 @@ export function ReportsWorkspaceClient({
     setTitle("");
     setFeedback({
       type: "ok",
-      text: `Generated Weekly Management Report ${res.data.referenceNo}. Ready for PDF, Excel, and Word export.`,
+      text: `Generated Weekly Management Report ${res.data.referenceNo}. Ready for PDF, Word, and Excel export.`,
     });
     router.refresh();
   }
@@ -81,9 +100,9 @@ export function ReportsWorkspaceClient({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Weekly Management Reporting</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Executive Reports &amp; Presentations</h1>
         <p className="text-sm text-muted-foreground">
-          Generate permission-scoped executive summaries (Sections A–H) and export to print-ready PDF, Excel (.xlsx), or Word (.docx).
+          Open interactive Venue + Surrounding Hotels executive presentations or export print-ready PDF, Word (.docx), and Excel (.xlsx) reports.
         </p>
       </div>
 
@@ -99,45 +118,94 @@ export function ReportsWorkspaceClient({
         </div>
       )}
 
-      {/* One-Venue + Surrounding Hotels Combined Report */}
+      {/* Executive Venue + Surrounding Hotels Report Hub */}
       {venues.length > 0 && (
-        <Card className="border-blue-300 bg-blue-50/40">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">
-              Venue + Surrounding Hotels Combined Report (PDF &amp; Excel)
-            </CardTitle>
-            <CardDescription>
-              Select any proposed venue to export its complete Sub-Venue inspection &amp; ₹ cost summary together with all nearby hotels inspected around that venue.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <select
-              value={selectedVenueId}
-              onChange={(e) => setSelectedVenueId(e.target.value)}
-              className="h-9 flex-1 rounded-md border border-input bg-card px-2.5 text-sm font-medium"
-            >
-              {venues.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.referenceNo} — {v.title} ({v.subVenueCount} sub-venues • {v.hotelCount} hotels)
-                </option>
-              ))}
-            </select>
-            {selectedVenueId && (
-              <div className="flex flex-wrap gap-2">
-                <a
-                  href={`/api/surveys/${selectedVenueId}/venue-hotels-report?format=pdf`}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Download PDF Report
-                </a>
-                <a
-                  href={`/api/surveys/${selectedVenueId}/venue-hotels-report?format=xlsx`}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-xs font-medium hover:bg-accent"
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
-                  Download Excel (.xlsx)
-                </a>
+        <Card className="overflow-hidden border-[#176C76]/40 shadow-sm">
+          <div className="bg-gradient-to-r from-[#0A2E36] to-[#176C76] px-5 py-4 text-white">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#99D6DC]">
+              <Presentation className="h-4 w-4" />
+              Executive Venue Dossier
+            </div>
+            <h2 className="mt-1 text-lg font-semibold">
+              Venue + Surrounding Hotels Combined Report
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-200">
+              Complete hall deep-dives, itemized ₹ costs, advantages &amp; disadvantages, nearby hotel comparisons, and inspection photo galleries.
+            </p>
+          </div>
+          <CardContent className="space-y-4 pt-5">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+              <select
+                value={selectedVenueId}
+                onChange={(e) => setSelectedVenueId(e.target.value)}
+                className="h-10 flex-1 rounded-md border border-input bg-card px-3 text-sm font-medium"
+              >
+                {venues.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.referenceNo} — {v.title} ({v.subVenueCount} spaces • {v.hotelCount} linked hotels)
+                  </option>
+                ))}
+              </select>
+              {selectedVenueId && (
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href={`/reports/venue/${selectedVenueId}`}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-md bg-[#0A2E36] px-4 text-xs font-semibold text-white hover:bg-[#176C76] transition-colors"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Open Presentation
+                  </Link>
+                  <a
+                    href={`/api/surveys/${selectedVenueId}/venue-hotels-report?format=pdf`}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-md bg-[#176C76] px-3.5 text-xs font-medium text-white hover:bg-[#0A2E36] transition-colors"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    PDF
+                  </a>
+                  <a
+                    href={`/api/surveys/${selectedVenueId}/venue-hotels-report?format=docx`}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-xs font-medium hover:bg-accent"
+                  >
+                    <FileText className="h-3.5 w-3.5 text-[#176C76]" />
+                    Word (.docx)
+                  </a>
+                  <a
+                    href={`/api/surveys/${selectedVenueId}/venue-hotels-report?format=xlsx`}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-xs font-medium hover:bg-accent"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
+                    Excel (.xlsx)
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {selectedVenue && (
+              <div className="grid gap-3 rounded-lg border border-slate-200 bg-[#EFF6F7]/70 p-3.5 sm:grid-cols-4 text-xs">
+                <div>
+                  <div className="text-slate-500">Selected Spaces</div>
+                  <div className="mt-0.5 text-sm font-bold text-[#0A2E36]">
+                    {selectedVenue.selectedSubVenueCount} / {selectedVenue.subVenueCount}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-500">Combined Seating</div>
+                  <div className="mt-0.5 text-sm font-bold text-[#0A2E36]">
+                    {selectedVenue.totalSeating.toLocaleString("en-IN")} pax
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-500">Est. Venue Total</div>
+                  <div className="mt-0.5 text-sm font-bold text-[#176C76]">
+                    {formatInr(selectedVenue.grandTotalInr)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-500">Linked Nearby Hotels</div>
+                  <div className="mt-0.5 text-sm font-bold text-[#0A2E36]">
+                    {selectedVenue.hotelCount} Hotel{selectedVenue.hotelCount === 1 ? "" : "s"}
+                  </div>
+                </div>
               </div>
             )}
           </CardContent>
@@ -147,9 +215,9 @@ export function ReportsWorkspaceClient({
       {canGenerate && (
         <Card>
           <CardHeader>
-            <CardTitle>Generate New Weekly Report</CardTitle>
+            <CardTitle>Generate Weekly Management Report</CardTitle>
             <CardDescription>
-              Only includes surveys, costs, negotiations, and tasks you are authorized to access.
+              Captures executive KPIs, venue evaluations, field cost estimates, surrounding hotel room-block progress, tasks, negotiations, milestones, and escalations.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -173,7 +241,7 @@ export function ReportsWorkspaceClient({
                 onChange={(e) => setPeriodEnd(e.target.value)}
               />
               <div className="md:col-span-4">
-                <Button type="submit" disabled={generating}>
+                <Button type="submit" disabled={generating} className="bg-[#0A2E36] hover:bg-[#176C76]">
                   <Plus className="h-4 w-4" />
                   {generating ? "Generating..." : "Generate Report Snapshot"}
                 </Button>
@@ -185,7 +253,7 @@ export function ReportsWorkspaceClient({
 
       <Card>
         <CardHeader>
-          <CardTitle>Report Archive & Export History ({reports.length})</CardTitle>
+          <CardTitle>Weekly Report Archive &amp; Export History ({reports.length})</CardTitle>
         </CardHeader>
         <CardContent className="divide-y divide-border">
           {reports.length === 0 ? (
@@ -200,7 +268,7 @@ export function ReportsWorkspaceClient({
               >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-primary">
+                    <span className="font-mono text-xs font-semibold text-[#176C76]">
                       {r.referenceNo}
                     </span>
                     <span className="font-medium text-sm">{r.title}</span>
@@ -217,21 +285,21 @@ export function ReportsWorkspaceClient({
                   <div className="flex flex-wrap gap-2">
                     <a
                       href={`/api/reports/${r.id}/export?format=pdf`}
-                      className="inline-flex h-8 items-center gap-1 rounded-md border border-input bg-card px-2.5 text-xs font-medium hover:bg-accent"
+                      className="inline-flex h-8 items-center gap-1 rounded-md bg-[#0A2E36] px-2.5 text-xs font-medium text-white hover:bg-[#176C76]"
                     >
                       <Download className="h-3.5 w-3.5" /> PDF
-                    </a>
-                    <a
-                      href={`/api/reports/${r.id}/export?format=xlsx`}
-                      className="inline-flex h-8 items-center gap-1 rounded-md border border-input bg-card px-2.5 text-xs font-medium hover:bg-accent"
-                    >
-                      <FileSpreadsheet className="h-3.5 w-3.5" /> Excel
                     </a>
                     <a
                       href={`/api/reports/${r.id}/export?format=docx`}
                       className="inline-flex h-8 items-center gap-1 rounded-md border border-input bg-card px-2.5 text-xs font-medium hover:bg-accent"
                     >
-                      <FileText className="h-3.5 w-3.5" /> Word
+                      <FileText className="h-3.5 w-3.5 text-[#176C76]" /> Word
+                    </a>
+                    <a
+                      href={`/api/reports/${r.id}/export?format=xlsx`}
+                      className="inline-flex h-8 items-center gap-1 rounded-md border border-input bg-card px-2.5 text-xs font-medium hover:bg-accent"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" /> Excel
                     </a>
                   </div>
                 )}

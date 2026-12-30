@@ -80,6 +80,19 @@ export interface WeeklyReportPayload {
     outstanding: number;
   }>;
   managementAttention: string[];
+  venueChecklistCosts?: Array<{
+    surveyRef: string;
+    venueTitle: string;
+    selectedSubVenues: number;
+    totalSeating: number;
+    grandTotalInr: number;
+  }>;
+  hotelSummary?: {
+    totalHotels: number;
+    activeHotels: number;
+    totalBlockableRooms: number;
+    byStatus: Array<{ status: string; count: number }>;
+  };
 }
 
 const CONF_RANK: Record<ConfidentialityLevel, number> = {
@@ -123,10 +136,18 @@ export async function generateWeeklyReport(
   const surveyScope = buildSurveyScopeWhere(actor, grantedSurveyIds);
   const taskScope = buildTaskScopeWhere(actor, grantedTaskIds);
 
-  const [surveys, tasks, milestones] = await Promise.all([
+  const [surveys, tasks, milestones, rawHotels] = await Promise.all([
     prisma.survey.findMany({
       where: surveyScope,
       include: {
+        subVenues: {
+          where: { deletedAt: null },
+          select: {
+            isSelectedForEvent: true,
+            seatingCapacity: true,
+            totalEstimatedCostInr: true,
+          },
+        },
         observations: { where: { deletedAt: null } },
         costEstimates: {
           where: { deletedAt: null },
@@ -164,6 +185,17 @@ export async function generateWeeklyReport(
       take: 25,
       include: { survey: { select: { referenceNo: true } } },
     }),
+    prisma.hotel.findMany({
+      where: { deletedAt: null },
+      select: {
+        id: true,
+        status: true,
+        blockedRooms: true,
+        confidentiality: true,
+        createdById: true,
+        inspectionResponses: true,
+      },
+    }),
   ]);
 
   let maxConfidentiality: ConfidentialityLevel = "GENERAL";
@@ -172,6 +204,7 @@ export async function generateWeeklyReport(
   );
 
   const surveyEvaluations: WeeklyReportPayload["surveyEvaluations"] = [];
+  const venueChecklistCosts: NonNullable<WeeklyReportPayload["venueChecklistCosts"]> = [];
   const costBySurvey: WeeklyReportPayload["costSummary"]["bySurvey"] = [];
   const categoryTotals = new Map<string, Prisma.Decimal>();
   let approvedCostCount = 0;
@@ -216,6 +249,19 @@ export async function generateWeeklyReport(
       disadvantages,
       risks,
     });
+
+    const selectedSubVenues = s.subVenues.filter((sv) => sv.isSelectedForEvent);
+    if (selectedSubVenues.length > 0) {
+      venueChecklistCosts.push({
+        surveyRef: s.referenceNo,
+        venueTitle: s.title,
+        selectedSubVenues: selectedSubVenues.length,
+        totalSeating: selectedSubVenues.reduce((acc, sv) => acc + (sv.seatingCapacity ?? 0), 0),
+        grandTotalInr: Math.round(
+          selectedSubVenues.reduce((acc, sv) => acc + Number(sv.totalEstimatedCostInr ?? 0), 0)
+        ),
+      });
+    }
 
     for (const est of s.costEstimates) {
       if (CONF_RANK[est.confidentiality] > CONF_RANK[ceiling]) continue;
@@ -345,6 +391,47 @@ export async function generateWeeklyReport(
     }
   }
 
+  // Confidentiality-filtered hotel summary
+  const statusCounts = new Map<string, number>();
+  let visibleHotelsCount = 0;
+  let activeHotelsCount = 0;
+  let totalBlockableRooms = 0;
+  for (const h of rawHotels) {
+    if (CONF_RANK[h.confidentiality] > CONF_RANK[ceiling]) continue;
+    const okHotel = await canAccessConfidentialRecord({
+      actor,
+      entityType: "HOTEL",
+      entityId: h.id,
+      confidentiality: h.confidentiality,
+      ownerOrCreatorIds: [h.createdById],
+      requiredAction: "export",
+    });
+    if (!okHotel) continue;
+    maxConfidentiality = higherConfidentiality(maxConfidentiality, h.confidentiality);
+    visibleHotelsCount += 1;
+    statusCounts.set(h.status, (statusCounts.get(h.status) ?? 0) + 1);
+    if (h.status !== "REJECTED") {
+      activeHotelsCount += 1;
+      const resp = (h.inspectionResponses as Record<string, { value?: string | number } | undefined> | null) ?? {};
+      const parseNum = (v: string | number | undefined) => {
+        if (v === undefined || v === null) return 0;
+        const n = Number(String(v).split("-")[0]?.replace(/[^0-9.]/g, "") ?? 0);
+        return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+      };
+      const blockableFromChecklist =
+        parseNum(resp.doubleRoomsBlockable?.value) +
+        parseNum(resp.familyRoomsBlockable?.value) +
+        parseNum(resp.suitesBlockable?.value);
+      totalBlockableRooms += blockableFromChecklist > 0 ? blockableFromChecklist : h.blockedRooms;
+    }
+  }
+  const hotelSummary: NonNullable<WeeklyReportPayload["hotelSummary"]> = {
+    totalHotels: visibleHotelsCount,
+    activeHotels: activeHotelsCount,
+    totalBlockableRooms,
+    byStatus: Array.from(statusCounts.entries()).map(([status, count]) => ({ status, count })),
+  };
+
   return prisma.$transaction(async (tx) => {
     const referenceNo = await nextReferenceNumber(tx, "RPT");
     const periodLabel = `${params.periodStart.toISOString().slice(0, 10)} to ${params.periodEnd
@@ -393,6 +480,8 @@ export async function generateWeeklyReport(
       })),
       teamPerformance: Array.from(memberPerf.values()),
       managementAttention: Array.from(new Set(managementAttention)).slice(0, 25),
+      venueChecklistCosts,
+      hotelSummary,
     };
 
     const saved = await tx.weeklyReport.create({

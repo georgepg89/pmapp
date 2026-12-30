@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Building2, Download, FileSpreadsheet, Trash2 } from "lucide-react";
+import { ArrowLeft, Building2, Download, FileSpreadsheet, FileText, Presentation, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateTimeIST } from "@/lib/utils";
 import { deleteSurveyAction } from "@/modules/surveys/actions";
@@ -132,12 +132,26 @@ export function SurveyProfileTabs({
             <Building2 className="h-3.5 w-3.5 text-primary" />
             Nearby Hotels ({linkedHotelCount})
           </Link>
+          <Link
+            href={`/reports/venue/${survey.id}`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#0A2E36] px-2.5 text-xs font-semibold text-white hover:bg-[#176C76]"
+          >
+            <Presentation className="h-3.5 w-3.5" />
+            Presentation
+          </Link>
           <a
             href={`/api/surveys/${survey.id}/venue-hotels-report?format=pdf`}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#176C76] px-2.5 text-xs font-medium text-white hover:bg-[#0A2E36]"
           >
             <Download className="h-3.5 w-3.5" />
-            Report PDF
+            PDF
+          </a>
+          <a
+            href={`/api/surveys/${survey.id}/venue-hotels-report?format=docx`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium hover:bg-accent"
+          >
+            <FileText className="h-3.5 w-3.5 text-[#176C76]" />
+            Word
           </a>
           <a
             href={`/api/surveys/${survey.id}/venue-hotels-report?format=xlsx`}

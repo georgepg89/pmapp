@@ -12,32 +12,56 @@ export default async function ReportsPage() {
     redirect("/");
   }
 
-  const [reports, venues, hotelCounts] = await Promise.all([
+  const [reports, venues, activeHotels] = await Promise.all([
     listAuthorizedWeeklyReports(actor),
     hasPermission(actor, "survey:view") ? listSurveys(actor) : Promise.resolve([]),
-    prisma.hotel.groupBy({
-      by: ["surveyId"],
-      where: { deletedAt: null, surveyId: { not: null } },
-      _count: { _all: true },
+    prisma.hotel.findMany({
+      where: { deletedAt: null },
+      select: {
+        id: true,
+        surveyId: true,
+        venueLinks: { select: { surveyId: true } },
+      },
     }),
   ]);
 
-  const hotelCountMap = new Map(
-    hotelCounts.map((row) => [row.surveyId ?? "", row._count._all])
-  );
+  // Count distinct hotels linked to each venue via primary surveyId OR multi-venue HotelVenueLink
+  const venueHotelSets = new Map<string, Set<string>>();
+  for (const h of activeHotels) {
+    if (h.surveyId) {
+      const set = venueHotelSets.get(h.surveyId) ?? new Set<string>();
+      set.add(h.id);
+      venueHotelSets.set(h.surveyId, set);
+    }
+    for (const link of h.venueLinks) {
+      const set = venueHotelSets.get(link.surveyId) ?? new Set<string>();
+      set.add(h.id);
+      venueHotelSets.set(link.surveyId, set);
+    }
+  }
 
   return (
     <ReportsWorkspaceClient
       canGenerate={hasPermission(actor, "report:generate")}
       canExport={hasPermission(actor, "report:export")}
-      venues={venues.map((v) => ({
-        id: v.id,
-        referenceNo: v.referenceNo,
-        title: v.title,
-        locationName: v.locationName,
-        subVenueCount: v.subVenues.length,
-        hotelCount: hotelCountMap.get(v.id) ?? 0,
-      }))}
+      venues={venues.map((v) => {
+        const selectedSubs = v.subVenues.filter((sv) => sv.isSelectedForEvent);
+        const totalSeating = selectedSubs.reduce((sum, sv) => sum + (sv.seatingCapacity ?? 0), 0);
+        const grandTotalInr = Math.round(
+          selectedSubs.reduce((sum, sv) => sum + Number(sv.totalEstimatedCostInr ?? 0), 0)
+        );
+        return {
+          id: v.id,
+          referenceNo: v.referenceNo,
+          title: v.title,
+          locationName: v.locationName,
+          subVenueCount: v.subVenues.length,
+          selectedSubVenueCount: selectedSubs.length,
+          totalSeating,
+          grandTotalInr,
+          hotelCount: venueHotelSets.get(v.id)?.size ?? 0,
+        };
+      })}
       reports={reports.map((r) => ({
         id: r.id,
         referenceNo: r.referenceNo,

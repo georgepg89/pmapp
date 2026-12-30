@@ -1,24 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentActor } from "@/lib/auth/session";
-import { canAccessConfidentialRecord } from "@/lib/authz/permissions";
-import { prisma } from "@/lib/db/prisma";
 import { recordActivityLog } from "@/lib/audit/logger";
-import { assertCanAccessSurvey } from "@/modules/surveys/service";
+import { getVenueHotelsReportData } from "@/modules/reports/venue-hotels-data";
 import {
-  computeCombinedSubVenuesSummary,
-  type SubVenueResponsesMap,
-  type VenueGeneralDetails,
-} from "@/modules/surveys/sub-venue-spec";
-import {
-  computeHotelChecklistSummary,
-  type HotelChecklistResponsesMap,
-} from "@/modules/hotels/hotel-checklist-spec";
-import {
+  renderVenueHotelsReportDocx,
   renderVenueHotelsReportPdf,
   renderVenueHotelsReportXlsx,
-  type VenueHotelsReportData,
 } from "@/lib/exports/venue-hotels-exporter";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(
@@ -35,15 +25,19 @@ export async function GET(
 
   const { id } = await context.params;
   const format = (req.nextUrl.searchParams.get("format") ?? "pdf").toLowerCase();
-  if (format !== "pdf" && format !== "xlsx") {
+  if (format !== "pdf" && format !== "xlsx" && format !== "docx") {
     return NextResponse.json(
-      { ok: false, error: { code: "INVALID_FORMAT", message: "Format must be pdf or xlsx." } },
+      {
+        ok: false,
+        error: { code: "INVALID_FORMAT", message: "Format must be pdf, docx, or xlsx." },
+      },
       { status: 400 }
     );
   }
 
+  let reportData;
   try {
-    await assertCanAccessSurvey(actor, id, "view");
+    reportData = await getVenueHotelsReportData(actor, id);
   } catch {
     return NextResponse.json(
       { ok: false, error: { code: "NOT_FOUND", message: "Venue not found." } },
@@ -51,102 +45,33 @@ export async function GET(
     );
   }
 
-  const [survey, linkedHotels] = await Promise.all([
-    prisma.survey.findFirst({
-      where: { id, deletedAt: null },
-      include: {
-        subVenues: {
-          where: { deletedAt: null },
-          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-        },
-      },
-    }),
-    prisma.hotel.findMany({
-      where: {
-        deletedAt: null,
-        OR: [
-          { surveyId: id },
-          { venueLinks: { some: { surveyId: id } } },
-        ],
-      },
-      orderBy: [{ distanceToVenueKm: "asc" }, { name: "asc" }],
-    }),
-  ]);
-
-  if (!survey) {
+  if (!reportData) {
     return NextResponse.json(
       { ok: false, error: { code: "NOT_FOUND", message: "Venue not found." } },
       { status: 404 }
     );
   }
 
-  const visibleHotels = [];
-  for (const h of linkedHotels) {
-    const ok = await canAccessConfidentialRecord({
-      actor,
-      entityType: "HOTEL",
-      entityId: h.id,
-      confidentiality: h.confidentiality,
-      ownerOrCreatorIds: [h.createdById],
-    });
-    if (ok) visibleHotels.push(h);
-  }
-
-  const combined = computeCombinedSubVenuesSummary(
-    survey.subVenues.map((sv) => ({
-      id: sv.id,
-      name: sv.name,
-      subVenueType: sv.subVenueType,
-      isSelectedForEvent: sv.isSelectedForEvent,
-      responses: (sv.responses as SubVenueResponsesMap | null) ?? {},
-    }))
-  );
-
-  const reportData: VenueHotelsReportData = {
-    generatedAtIso: new Date().toISOString(),
-    preparedBy: `${actor.fullName} (${actor.loginId})`,
-    venue: {
-      referenceNo: survey.referenceNo,
-      title: survey.title,
-      locationName: survey.locationName,
-      address: survey.address,
-      city: survey.city,
-      status: survey.status,
-      visitDetails: (survey.inspectionDetails as VenueGeneralDetails | null) ?? {},
-    },
-    combined,
-    subVenues: combined.perSubVenue.map((sv) => ({
-      name: sv.name,
-      subVenueType: sv.subVenueType,
-      isSelectedForEvent: sv.isSelectedForEvent,
-      totals: sv.totals,
-      advantages: String(sv.responses.keyAdvantages?.value ?? ""),
-      disadvantages: String(sv.responses.keyDisadvantages?.value ?? ""),
-    })),
-    hotels: visibleHotels.map((h) => ({
-      name: h.name,
-      category: h.category,
-      address: h.address,
-      status: h.status,
-      summary: computeHotelChecklistSummary(
-        (h.inspectionResponses as HotelChecklistResponsesMap | null) ?? {}
-      ),
-    })),
-  };
-
   await recordActivityLog({
     userId: actor.userId,
     action: "VENUE_HOTELS_REPORT_EXPORTED",
     entityType: "Survey",
-    entityId: survey.id,
+    entityId: reportData.venue.id,
     metadata: {
       format,
-      referenceNo: survey.referenceNo,
-      hotelCount: visibleHotels.length,
+      referenceNo: reportData.venue.referenceNo,
+      hotelCount: reportData.hotels.length,
     },
   });
 
-  const safeRef = survey.referenceNo.replace(/[^A-Za-z0-9_-]/g, "_");
+  const safeRef = reportData.venue.referenceNo.replace(/[^A-Za-z0-9_-]/g, "_");
+  const safeTitle = reportData.venue.title
+    .replace(/[^A-Za-z0-9\s_-]/g, "")
+    .trim()
+    .replace(/\s+/g, "_")
+    .slice(0, 40);
+  const baseName = safeTitle ? `${safeRef}_${safeTitle}_Report` : `${safeRef}_Venue_And_Hotels_Report`;
+
   if (format === "xlsx") {
     const buf = await renderVenueHotelsReportXlsx(reportData);
     return new NextResponse(new Uint8Array(buf), {
@@ -154,8 +79,23 @@ export async function GET(
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="${safeRef}_Venue_And_Hotels_Report.xlsx"`,
-        "Cache-Control": "no-store",
+        "Content-Disposition": `attachment; filename="${baseName}.xlsx"`,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store",
+      },
+    });
+  }
+
+  if (format === "docx") {
+    const buf = await renderVenueHotelsReportDocx(reportData);
+    return new NextResponse(new Uint8Array(buf), {
+      status: 200,
+      headers: {
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "Content-Disposition": `attachment; filename="${baseName}.docx"`,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store",
       },
     });
   }
@@ -165,8 +105,9 @@ export async function GET(
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${safeRef}_Venue_And_Hotels_Report.pdf"`,
-      "Cache-Control": "no-store",
+      "Content-Disposition": `attachment; filename="${baseName}.pdf"`,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-store",
     },
   });
 }
