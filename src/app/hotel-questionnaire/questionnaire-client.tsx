@@ -12,12 +12,9 @@ interface YesNoAnswer {
 }
 
 interface DateWindowRankState {
-  selected: string;
-  customFrom: string;
-  customTo: string;
+  from: string;
+  to: string;
 }
-
-const CUSTOM_WINDOW_VALUE = "__CUSTOM__";
 
 const HOTEL_TYPE_CHOICES = [
   { code: "BUDGET", label: "Standard" },
@@ -34,19 +31,15 @@ const RANK_LABELS = [
 ] as const;
 
 function resolveRankValue(rank: DateWindowRankState): string {
-  if (rank.selected === CUSTOM_WINDOW_VALUE) {
-    const f = rank.customFrom.trim();
-    const t = rank.customTo.trim();
-    if (f && t) return `${f} to ${t}`;
-    return f || t;
-  }
-  return rank.selected.trim();
+  const f = rank.from.trim();
+  const t = rank.to.trim();
+  if (f && t) return `${f} to ${t}`;
+  return f || t;
 }
 
 export function HotelQuestionnaireClient({
   prefill,
   invalidLink,
-  dateWindowOptions = [],
 }: {
   prefill: {
     hotelId: string;
@@ -56,7 +49,6 @@ export function HotelQuestionnaireClient({
     hotelType: "BUDGET" | "THREE_STAR" | "FOUR_STAR" | "FIVE_STAR";
   } | null;
   invalidLink: boolean;
-  dateWindowOptions?: string[];
 }) {
   // 1. Hotel Details
   const [hotelName, setHotelName] = React.useState(prefill?.hotelName ?? "");
@@ -156,10 +148,10 @@ export function HotelQuestionnaireClient({
 
   // Date Window Preference Ranking (Options 1 - 4)
   const [dateRanks, setDateRanks] = React.useState<DateWindowRankState[]>([
-    { selected: "", customFrom: "", customTo: "" },
-    { selected: "", customFrom: "", customTo: "" },
-    { selected: "", customFrom: "", customTo: "" },
-    { selected: "", customFrom: "", customTo: "" },
+    { from: "", to: "" },
+    { from: "", to: "" },
+    { from: "", to: "" },
+    { from: "", to: "" },
   ]);
 
   const [additionalComments, setAdditionalComments] = React.useState("");
@@ -245,10 +237,10 @@ export function HotelQuestionnaireClient({
           commission10PercentOffer,
           meetingPlannerPoints,
           advanceOnlineBooking8to12Months,
-          dateWindowOption1: resolveRankValue(dateRanks[0] ?? { selected: "", customFrom: "", customTo: "" }),
-          dateWindowOption2: resolveRankValue(dateRanks[1] ?? { selected: "", customFrom: "", customTo: "" }),
-          dateWindowOption3: resolveRankValue(dateRanks[2] ?? { selected: "", customFrom: "", customTo: "" }),
-          dateWindowOption4: resolveRankValue(dateRanks[3] ?? { selected: "", customFrom: "", customTo: "" }),
+          dateWindowOption1: resolveRankValue(dateRanks[0] ?? { from: "", to: "" }),
+          dateWindowOption2: resolveRankValue(dateRanks[1] ?? { from: "", to: "" }),
+          dateWindowOption3: resolveRankValue(dateRanks[2] ?? { from: "", to: "" }),
+          dateWindowOption4: resolveRankValue(dateRanks[3] ?? { from: "", to: "" }),
           additionalComments,
         }),
       });
@@ -877,23 +869,18 @@ export function HotelQuestionnaireClient({
               {/* Date Window Preference Ranking Table */}
               <div className="space-y-2.5 border-t border-slate-200 pt-5">
                 <div className="text-sm font-bold text-[#1E3A8A]">
-                  Date Window Preference Ranking (Select from Pick List — Option 1 = Highest
-                  Inventory / Lowest Price):
+                  Date Window Preference Ranking (Option 1 = Highest Inventory / Lowest Price):
                 </div>
                 <div className="overflow-hidden rounded-lg border border-slate-200">
                   <div className="hidden grid-cols-12 bg-[#1E3A8A] px-4 py-2.5 text-xs font-semibold text-white sm:grid">
                     <div className="col-span-6">
                       Preference Rank (Highest Inventory / Lowest Price)
                     </div>
-                    <div className="col-span-6">Selected Date Window (Pick List)</div>
+                    <div className="col-span-6">Enter Custom Date Window (From – To)</div>
                   </div>
                   <div className="divide-y divide-slate-200">
                     {RANK_LABELS.map((rankLabel, idx) => {
-                      const rank = dateRanks[idx] ?? {
-                        selected: "",
-                        customFrom: "",
-                        customTo: "",
-                      };
+                      const rank = dateRanks[idx] ?? { from: "", to: "" };
                       return (
                         <div
                           key={rankLabel}
@@ -902,47 +889,27 @@ export function HotelQuestionnaireClient({
                           <div className="text-sm font-semibold text-slate-800 sm:col-span-6">
                             {rankLabel}
                           </div>
-                          <div className="space-y-2 sm:col-span-6">
-                            <select
-                              value={rank.selected}
-                              onChange={(e) =>
-                                updateRank(idx, { selected: e.target.value })
-                              }
-                              className="h-9 w-full rounded-md border border-input bg-white px-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/30"
-                            >
-                              <option value="">Select Date Window...</option>
-                              {dateWindowOptions.map((win) => (
-                                <option key={win} value={win}>
-                                  {win}
-                                </option>
-                              ))}
-                              <option value={CUSTOM_WINDOW_VALUE}>
-                                Enter Custom Date Window...
-                              </option>
-                            </select>
-
-                            {rank.selected === CUSTOM_WINDOW_VALUE && (
-                              <div className="grid grid-cols-2 gap-2">
-                                <Input
-                                  type="date"
-                                  aria-label={`Option ${idx + 1} From Date`}
-                                  value={rank.customFrom}
-                                  onChange={(e) =>
-                                    updateRank(idx, { customFrom: e.target.value })
-                                  }
-                                  className="h-8 text-xs"
-                                />
-                                <Input
-                                  type="date"
-                                  aria-label={`Option ${idx + 1} To Date`}
-                                  value={rank.customTo}
-                                  onChange={(e) =>
-                                    updateRank(idx, { customTo: e.target.value })
-                                  }
-                                  className="h-8 text-xs"
-                                />
-                              </div>
-                            )}
+                          <div className="grid grid-cols-2 gap-2 sm:col-span-6">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-slate-500">From</label>
+                              <Input
+                                type="date"
+                                aria-label={`Option ${idx + 1} From Date`}
+                                value={rank.from}
+                                onChange={(e) => updateRank(idx, { from: e.target.value })}
+                                className="h-9 text-xs"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-slate-500">To</label>
+                              <Input
+                                type="date"
+                                aria-label={`Option ${idx + 1} To Date`}
+                                value={rank.to}
+                                onChange={(e) => updateRank(idx, { to: e.target.value })}
+                                className="h-9 text-xs"
+                              />
+                            </div>
                           </div>
                         </div>
                       );

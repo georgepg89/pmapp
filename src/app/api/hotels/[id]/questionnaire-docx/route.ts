@@ -547,16 +547,16 @@ export async function GET(
           }),
           qaTableRow(
             "Option 1 (1st Choice — Highest Inventory / Lowest Price)",
-            dateOpt1 || "Select Date Window...",
+            dateOpt1,
             { boldAnswer: Boolean(dateOpt1) }
           ),
-          qaTableRow("Option 2 (2nd Choice)", dateOpt2 || "Select Date Window...", {
+          qaTableRow("Option 2 (2nd Choice)", dateOpt2, {
             boldAnswer: Boolean(dateOpt2),
           }),
-          qaTableRow("Option 3 (3rd Choice)", dateOpt3 || "Select Date Window...", {
+          qaTableRow("Option 3 (3rd Choice)", dateOpt3, {
             boldAnswer: Boolean(dateOpt3),
           }),
-          qaTableRow("Option 4 (4th Choice)", dateOpt4 || "Select Date Window...", {
+          qaTableRow("Option 4 (4th Choice)", dateOpt4, {
             boldAnswer: Boolean(dateOpt4),
           }),
         ],
