@@ -26,18 +26,41 @@ import type {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const NAVY = "1E3A5F";
-const TEAL = "2B5B6C";
+const NAVY = "0A2E36";
+const TEAL = "176C76";
 const SLATE = "475569";
 const BORDER_GRAY = "CBD5E1";
-const BOX_BG = "F8FAFC";
+const LEFT_BG = "F8FAFC";
 
 function answerText(entry: HotelAnswerEntry | undefined): string {
   if (!entry) return "";
   const val = entry.value !== undefined && entry.value !== null ? String(entry.value).trim() : "";
   const comment = entry.comment ? entry.comment.trim() : "";
-  if (val && comment && val !== comment) return `${val}\n${comment}`;
+  if (val && comment && val !== comment) return `${val} (${comment})`;
   return val || comment || "";
+}
+
+function rateAndGstText(
+  priceEntry: HotelAnswerEntry | undefined,
+  gstEntry: HotelAnswerEntry | undefined
+): string {
+  const offered =
+    priceEntry?.secondaryValue !== undefined && priceEntry?.secondaryValue !== null
+      ? String(priceEntry.secondaryValue).trim()
+      : "";
+  const online =
+    priceEntry?.value !== undefined && priceEntry?.value !== null
+      ? String(priceEntry.value).trim()
+      : "";
+  const rateVal = offered || online;
+  const gstVal =
+    gstEntry?.value !== undefined && gstEntry?.value !== null
+      ? String(gstEntry.value).trim().replace(/%/g, "")
+      : "";
+
+  const ratePart = rateVal ? `Rate: ₹${rateVal}` : "Rate: ____________";
+  const gstPart = gstVal ? `GST: ${gstVal}%` : "GST: ______ %";
+  return `${ratePart}   |   ${gstPart}`;
 }
 
 function parseYesNo(entry: HotelAnswerEntry | undefined): {
@@ -52,7 +75,6 @@ function parseYesNo(entry: HotelAnswerEntry | undefined): {
   else if (lower.startsWith("no")) choice = "No";
 
   const comment = entry.comment ? entry.comment.trim() : "";
-  // Include extra detail if value has descriptive suffix like "Yes — Buffet Breakfast Included"
   const extraFromVal = raw.includes("—") ? raw.split("—").slice(1).join("—").trim() : "";
   const detailsParts: string[] = [];
   if (extraFromVal && !comment.toLowerCase().includes(extraFromVal.toLowerCase())) {
@@ -60,99 +82,6 @@ function parseYesNo(entry: HotelAnswerEntry | undefined): {
   }
   if (comment) detailsParts.push(comment);
   return { choice, details: detailsParts.join(" — ") };
-}
-
-function sectionHeading(title: string): Paragraph {
-  return new Paragraph({
-    spacing: { before: 280, after: 120 },
-    border: {
-      bottom: { style: BorderStyle.SINGLE, size: 6, color: TEAL },
-    },
-    children: [
-      new TextRun({
-        text: title,
-        bold: true,
-        size: 24,
-        color: TEAL,
-        font: "Calibri",
-      }),
-    ],
-  });
-}
-
-function questionBlock(label: string, answer: string, checkboxLine?: string): (Paragraph | Table)[] {
-  const nodes: (Paragraph | Table)[] = [
-    new Paragraph({
-      spacing: { before: 160, after: checkboxLine ? 60 : 80 },
-      children: [
-        new TextRun({
-          text: label,
-          bold: true,
-          size: 21,
-          color: "0F172A",
-          font: "Calibri",
-        }),
-      ],
-    }),
-  ];
-
-  if (checkboxLine) {
-    nodes.push(
-      new Paragraph({
-        spacing: { before: 0, after: 80 },
-        children: [
-          new TextRun({
-            text: checkboxLine,
-            size: 21,
-            color: "1E293B",
-            font: "Calibri",
-          }),
-        ],
-      })
-    );
-  }
-
-  const lines = (answer || "—").split(/\r?\n/);
-  const cellParagraphs = lines.map(
-    (line) =>
-      new Paragraph({
-        spacing: { before: 40, after: 40 },
-        children: [
-          new TextRun({
-            text: line || " ",
-            size: 21,
-            color: answer ? "0F172A" : "94A3B8",
-            font: "Calibri",
-          }),
-        ],
-      })
-  );
-
-  nodes.push(
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      rows: [
-        new TableRow({
-          children: [
-            new TableCell({
-              width: { size: 100, type: WidthType.PERCENTAGE },
-              shading: { fill: BOX_BG, type: ShadingType.CLEAR },
-              margins: { top: 100, bottom: 100, left: 140, right: 140 },
-              borders: {
-                top: { style: BorderStyle.SINGLE, size: 4, color: BORDER_GRAY },
-                bottom: { style: BorderStyle.SINGLE, size: 4, color: BORDER_GRAY },
-                left: { style: BorderStyle.SINGLE, size: 4, color: BORDER_GRAY },
-                right: { style: BorderStyle.SINGLE, size: 4, color: BORDER_GRAY },
-              },
-              children: cellParagraphs,
-            }),
-          ],
-        }),
-      ],
-    })
-  );
-
-  return nodes;
 }
 
 function yesNoLine(choice: "Yes" | "No" | ""): string {
@@ -166,7 +95,115 @@ function hotelTypeLine(category: string): string {
   const s3 = category === "THREE_STAR" ? "☑" : "☐";
   const s4 = category === "FOUR_STAR" ? "☑" : "☐";
   const s5 = category === "FIVE_STAR" ? "☑" : "☐";
-  return `${std} Standard     ${s3} 3-star     ${s4} 4-star     ${s5} 5-star`;
+  return `${std} Standard   ${s3} 3-star   ${s4} 4-star   ${s5} 5-star`;
+}
+
+function sectionHeading(title: string, highlightPrefix?: string, titleSuffix?: string): Paragraph {
+  const runs: TextRun[] = [
+    new TextRun({ text: title, bold: true, size: 23, color: NAVY, font: "Calibri" }),
+  ];
+  if (highlightPrefix) {
+    runs.push(
+      new TextRun({
+        text: highlightPrefix,
+        bold: true,
+        size: 23,
+        color: NAVY,
+        font: "Calibri",
+        highlight: "yellow",
+      })
+    );
+  }
+  if (titleSuffix) {
+    runs.push(
+      new TextRun({ text: titleSuffix, bold: true, size: 23, color: NAVY, font: "Calibri" })
+    );
+  }
+  return new Paragraph({
+    spacing: { before: 260, after: 100 },
+    border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: NAVY } },
+    keepNext: true,
+    children: runs,
+  });
+}
+
+const CELL_BORDERS = {
+  top: { style: BorderStyle.SINGLE, size: 4, color: BORDER_GRAY },
+  bottom: { style: BorderStyle.SINGLE, size: 4, color: BORDER_GRAY },
+  left: { style: BorderStyle.SINGLE, size: 4, color: BORDER_GRAY },
+  right: { style: BorderStyle.SINGLE, size: 4, color: BORDER_GRAY },
+};
+
+function qaTableRow(
+  question: string,
+  answer: string,
+  opts: { questionSubline?: string; boldAnswer?: boolean; checkboxLine?: string } = {}
+): TableRow {
+  const leftParas: Paragraph[] = [
+    new Paragraph({
+      spacing: { before: 20, after: opts.questionSubline ? 40 : 20 },
+      children: [new TextRun({ text: question, size: 19, color: "0F172A", font: "Calibri" })],
+    }),
+  ];
+  if (opts.questionSubline) {
+    leftParas.push(
+      new Paragraph({
+        spacing: { before: 0, after: 20 },
+        children: [
+          new TextRun({ text: opts.questionSubline, size: 18, color: "1E293B", font: "Calibri" }),
+        ],
+      })
+    );
+  }
+
+  const rightParas: Paragraph[] = [];
+  if (opts.checkboxLine) {
+    rightParas.push(
+      new Paragraph({
+        spacing: { before: 20, after: answer ? 40 : 20 },
+        children: [
+          new TextRun({ text: opts.checkboxLine, size: 19, color: "1E293B", font: "Calibri" }),
+        ],
+      })
+    );
+  }
+  if (answer || !opts.checkboxLine) {
+    const lines = (answer || "—").split(/\r?\n/);
+    for (const line of lines) {
+      rightParas.push(
+        new Paragraph({
+          spacing: { before: 20, after: 20 },
+          children: [
+            new TextRun({
+              text: line || " ",
+              bold: opts.boldAnswer,
+              size: 19,
+              color: answer ? "0F172A" : "94A3B8",
+              font: "Calibri",
+            }),
+          ],
+        })
+      );
+    }
+  }
+
+  return new TableRow({
+    children: [
+      new TableCell({
+        width: { size: 52, type: WidthType.PERCENTAGE },
+        shading: { fill: LEFT_BG, type: ShadingType.CLEAR },
+        margins: { top: 80, bottom: 80, left: 110, right: 110 },
+        borders: CELL_BORDERS,
+        children: leftParas,
+      }),
+      new TableCell({
+        width: { size: 48, type: WidthType.PERCENTAGE },
+        margins: { top: 80, bottom: 80, left: 110, right: 110 },
+        borders: CELL_BORDERS,
+        children: rightParas,
+      }),
+    ],
+  });
 }
 
 function safeFileName(name: string): string {
@@ -225,6 +262,17 @@ export async function GET(
     const contactText =
       contactParts.length > 0 ? contactParts.join("  |  ") : answerText(r.contactPersonName);
 
+    const categoryLabel =
+      hotel.category === "BUDGET"
+        ? "Standard"
+        : hotel.category === "THREE_STAR"
+          ? "3-star"
+          : hotel.category === "FOUR_STAR"
+            ? "4-star"
+            : hotel.category === "FIVE_STAR"
+              ? "5-star"
+              : hotel.category.replace(/_/g, " ");
+
     const restaurant = parseYesNo(r.restaurantAvailable);
     const breakfast = parseYesNo(r.breakfastIncluded);
     const busParking = parseYesNo(r.busParkingAvailable);
@@ -232,18 +280,24 @@ export async function GET(
     const welcomeDesk = parseYesNo(r.welcomeDeskLobby);
     const swimmingPool = parseYesNo(r.swimmingPoolAvailable);
 
+    const flatBlock = parseYesNo(r.flatRoomBlock7Nights);
+    const compRatio = parseYesNo(r.complimentaryRatio1to20);
+    const comm10 = parseYesNo(r.commission10PercentOffer);
+    const plannerPts = parseYesNo(r.meetingPlannerPoints);
+    const advBooking = parseYesNo(r.advanceOnlineBooking8to12Months);
+
     const additionalComments =
       answerText(r.hotelQuestionnaireComments) || (hotel.notes ?? "").trim();
 
     const children: (Paragraph | Table)[] = [
       new Paragraph({
         alignment: AlignmentType.CENTER,
-        spacing: { before: 0, after: 80 },
+        spacing: { before: 0, after: 60 },
         children: [
           new TextRun({
             text: "JW Event Room Block Questionnaire for Hotel",
             bold: true,
-            size: 34,
+            size: 30,
             color: NAVY,
             font: "Calibri",
           }),
@@ -251,7 +305,7 @@ export async function GET(
       }),
       new Paragraph({
         alignment: AlignmentType.CENTER,
-        spacing: { before: 0, after: 180 },
+        spacing: { before: 0, after: 140 },
         children: [
           new TextRun({
             text: [
@@ -262,95 +316,164 @@ export async function GET(
             ]
               .filter(Boolean)
               .join("   •   "),
-            size: 18,
+            size: 17,
             color: SLATE,
             font: "Calibri",
           }),
         ],
       }),
 
-      // SECTION 1: HOTEL DETAILS
-      sectionHeading("HOTEL DETAILS"),
-      ...questionBlock("Name of the hotel", hotel.name),
-      ...questionBlock("Address / location", hotel.address),
-      ...questionBlock(
-        "Hotel type",
-        hotel.category === "BUDGET"
-          ? "Standard"
-          : hotel.category === "THREE_STAR"
-            ? "3-star"
-            : hotel.category === "FOUR_STAR"
-              ? "4-star"
-              : hotel.category === "FIVE_STAR"
-                ? "5-star"
-                : hotel.category.replace(/_/g, " "),
-        hotelTypeLine(hotel.category)
-      ),
-      ...(contactText ? questionBlock("Contact person / details", contactText) : []),
+      // 1. Hotel Details
+      sectionHeading("1. Hotel Details"),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          qaTableRow("Name of the hotel", hotel.name, { boldAnswer: true }),
+          qaTableRow("Address / location", hotel.address, { boldAnswer: true }),
+          qaTableRow("Hotel type", categoryLabel, {
+            questionSubline: hotelTypeLine(hotel.category),
+            boldAnswer: true,
+          }),
+          ...(contactText ? [qaTableRow("Contact person / details", contactText)] : []),
+        ],
+      }),
 
-      // SECTION 2: CHECK-IN, CHECK-OUT AND ROOM INVENTORY
-      sectionHeading("CHECK-IN, CHECK-OUT AND ROOM INVENTORY"),
-      ...questionBlock("What is the check-in time? Is it flexible?", answerText(r.checkInTime)),
-      ...questionBlock("What is the check-out time? Is it flexible?", answerText(r.checkOutTime)),
-      ...questionBlock(
-        "How many rooms are available in total?",
-        answerText(r.totalRoomsAvailable) || (hotel.totalRooms > 0 ? String(hotel.totalRooms) : "")
+      // 2. Check-In, Check-Out and Room Inventory (7-Night Min. / Flat Room Block)
+      sectionHeading(
+        "2. Check-In, Check-Out and Room Inventory (",
+        "7-Night Min.",
+        " / Flat Room Block)"
       ),
-      ...questionBlock(
-        "How many double rooms are available? Include room size.",
-        answerText(r.doubleRoomsAvailable)
-      ),
-      ...questionBlock(
-        "How many double rooms can be blocked for us?",
-        answerText(r.doubleRoomsBlockable)
-      ),
-      ...questionBlock(
-        "How many family rooms are available? Include room size.",
-        answerText(r.familyRoomsAvailable)
-      ),
-      ...questionBlock(
-        "How many family rooms can be blocked for us?",
-        answerText(r.familyRoomsBlockable)
-      ),
-      ...questionBlock(
-        "How many suites are available? Include suite size.",
-        answerText(r.suitesAvailable)
-      ),
-      ...questionBlock("How many suites can be blocked for us?", answerText(r.suitesBlockable)),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          qaTableRow("What is the check-in time? Is it flexible?", answerText(r.checkInTime)),
+          qaTableRow("What is the check-out time? Is it flexible?", answerText(r.checkOutTime)),
+          qaTableRow(
+            "How many rooms are available in total?",
+            answerText(r.totalRoomsAvailable) || (hotel.totalRooms > 0 ? String(hotel.totalRooms) : "")
+          ),
+          qaTableRow(
+            "How many single rooms are available? Include room size.",
+            answerText(r.singleRoomsAvailable)
+          ),
+          qaTableRow(
+            "How many single rooms can be blocked for us (flat room block)?",
+            answerText(r.singleRoomsBlockable)
+          ),
+          qaTableRow(
+            "Single occupancy room rate / charges per night & applicable GST %",
+            rateAndGstText(r.singleRoomPricesInr, r.singleRoomGstPercent)
+          ),
+          qaTableRow(
+            "How many double rooms are available? Include room size.",
+            answerText(r.doubleRoomsAvailable)
+          ),
+          qaTableRow(
+            "How many double rooms can be blocked for us (flat room block)?",
+            answerText(r.doubleRoomsBlockable)
+          ),
+          qaTableRow(
+            "Double room rate / charges per night & applicable GST %",
+            rateAndGstText(r.doubleRoomPricesInr, r.doubleRoomGstPercent)
+          ),
+          qaTableRow(
+            "How many family rooms are available? Include room size.",
+            answerText(r.familyRoomsAvailable)
+          ),
+          qaTableRow(
+            "How many family rooms can be blocked for us (flat room block)?",
+            answerText(r.familyRoomsBlockable)
+          ),
+          qaTableRow(
+            "Family room rate / charges per night & applicable GST %",
+            rateAndGstText(r.familyRoomPricesInr, r.familyRoomGstPercent)
+          ),
+          qaTableRow(
+            "How many suites are available? Include suite size.",
+            answerText(r.suitesAvailable)
+          ),
+          qaTableRow(
+            "How many suites can be blocked for us (flat room block)?",
+            answerText(r.suitesBlockable)
+          ),
+          qaTableRow(
+            "Suite rate / charges per night & applicable GST %",
+            rateAndGstText(r.suitePricesInr, r.suiteGstPercent)
+          ),
+        ],
+      }),
 
-      // SECTION 3: DINING AND HOTEL FACILITIES
-      sectionHeading("DINING AND HOTEL FACILITIES"),
-      ...questionBlock(
-        "Is a regular restaurant available in the hotel?",
-        restaurant.details || restaurant.choice,
-        yesNoLine(restaurant.choice)
-      ),
-      ...questionBlock(
-        "Is complimentary breakfast included? If yes, specify the type.",
-        breakfast.details || breakfast.choice,
-        yesNoLine(breakfast.choice)
-      ),
-      ...questionBlock(
-        "Is there sufficient space for bus parking outside the hotel?",
-        busParking.details || busParking.choice,
-        yesNoLine(busParking.choice)
-      ),
-      ...questionBlock(
-        "Will designated meeting rooms be available for our operations near/in the lobby?",
-        meetingRooms.details || meetingRooms.choice,
-        yesNoLine(meetingRooms.choice)
-      ),
-      ...questionBlock(
-        "Will space be available for a welcome desk in the lobby?",
-        welcomeDesk.details || welcomeDesk.choice,
-        yesNoLine(welcomeDesk.choice)
-      ),
-      ...questionBlock(
-        "Is a swimming pool available?",
-        swimmingPool.details || swimmingPool.choice,
-        yesNoLine(swimmingPool.choice)
-      ),
-      ...questionBlock("Any additional comments you wish to add?", additionalComments),
+      // 3. Dining and Hotel Facilities
+      sectionHeading("3. Dining and Hotel Facilities"),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          qaTableRow("Is a regular restaurant available in the hotel?", restaurant.details, {
+            checkboxLine: yesNoLine(restaurant.choice),
+          }),
+          qaTableRow(
+            "Is complimentary daily breakfast included for every delegate? If yes, specify the type.",
+            breakfast.details,
+            { checkboxLine: yesNoLine(breakfast.choice) }
+          ),
+          qaTableRow(
+            "Is there sufficient space for a bus staging/parking area outside the hotel and/or public transit access?",
+            busParking.details,
+            { checkboxLine: yesNoLine(busParking.choice) }
+          ),
+          qaTableRow(
+            "Will a designated meeting room be available to organize volunteers and delegate groups near/in the lobby?",
+            meetingRooms.details,
+            { checkboxLine: yesNoLine(meetingRooms.choice) }
+          ),
+          qaTableRow(
+            "Will space be available for a welcome desk in the lobby to greet and assist delegates?",
+            welcomeDesk.details,
+            { checkboxLine: yesNoLine(welcomeDesk.choice) }
+          ),
+          qaTableRow("Is a swimming pool available?", swimmingPool.details, {
+            checkboxLine: yesNoLine(swimmingPool.choice),
+          }),
+        ],
+      }),
+
+      // 4. Commercial & Room Block Terms (Fact Sheet Alignment)
+      sectionHeading("4. Commercial & Room Block Terms (Fact Sheet Alignment)"),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          qaTableRow(
+            "Can you provide a flat room block for a 7-night minimum (up to 10+ nights) at competitive commissioned rates?",
+            flatBlock.details,
+            { checkboxLine: yesNoLine(flatBlock.choice) }
+          ),
+          qaTableRow(
+            "Can you provide 1 complimentary room night per 20 room nights booked (1:20 ratio or better)?",
+            compRatio.details,
+            { checkboxLine: yesNoLine(compRatio.choice) }
+          ),
+          qaTableRow(
+            "Can you offer a 10% commission (or better) on all delegate room revenue booked in the block?",
+            comm10.details,
+            { checkboxLine: yesNoLine(comm10.choice) }
+          ),
+          qaTableRow(
+            "Are meeting planner points awarded on the room block per your hotel's planner policy?",
+            plannerPts.details,
+            { checkboxLine: yesNoLine(plannerPts.choice) }
+          ),
+          qaTableRow(
+            "Can reservations be booked 8–12 months in advance via an online booking link/code with a 1-night deposit guarantee?",
+            advBooking.details,
+            { checkboxLine: yesNoLine(advBooking.choice) }
+          ),
+          qaTableRow(
+            "Any additional comments, group rates, or incentives you wish to add?",
+            additionalComments
+          ),
+        ],
+      }),
     ];
 
     const doc = new Document({
@@ -358,7 +481,7 @@ export async function GET(
         {
           properties: {
             page: {
-              margin: { top: 900, bottom: 900, left: 1000, right: 1000 },
+              margin: { top: 750, bottom: 750, left: 820, right: 820 },
             },
           },
           footers: {
@@ -366,19 +489,21 @@ export async function GET(
               children: [
                 new Paragraph({
                   alignment: AlignmentType.RIGHT,
+                  border: { top: { style: BorderStyle.SINGLE, size: 4, color: TEAL } },
+                  spacing: { before: 60 },
                   children: [
                     new TextRun({
-                      text: "CHECKLIST FOR RN   •   Page ",
+                      text: "JW Event Room Block Questionnaire for Hotel   •   Page ",
                       italics: true,
-                      size: 18,
+                      size: 17,
                       color: SLATE,
                       font: "Calibri",
                     }),
                     new TextRun({
                       children: [PageNumber.CURRENT],
                       italics: true,
-                      size: 18,
-                      color: SLATE,
+                      size: 17,
+                      color: NAVY,
                       font: "Calibri",
                     }),
                   ],

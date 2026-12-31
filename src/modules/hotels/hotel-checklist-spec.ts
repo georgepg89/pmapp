@@ -189,12 +189,12 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
   },
   {
     id: "checkin_inventory",
-    title: "3. Check-In, Check-Out & Room Inventory (Online vs Offered ₹ Figures)",
-    description: "Room counts, blockable inventory, and net online vs offered rates in Indian Rupees (₹).",
+    title: "3. Check-In, Check-Out & Room Inventory (7-Night Min. / Flat Room Block)",
+    description: "Room counts, flat room block inventory, per-night rates in Indian Rupees (₹), and applicable GST %.",
     questions: [
       {
         key: "checkInTime",
-        label: "Check-in time and flexibility",
+        label: "What is the check-in time? Is it flexible?",
         inputType: "dropdown",
         options: [
           "12:00 PM — Flexible (Early Check-in Possible)",
@@ -207,7 +207,7 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
       },
       {
         key: "checkOutTime",
-        label: "Check-out time and flexibility",
+        label: "What is the check-out time? Is it flexible?",
         inputType: "dropdown",
         options: [
           "11:00 AM — Flexible (Late Check-out Possible)",
@@ -226,35 +226,83 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
         allowComment: true,
       },
       {
-        key: "doubleRoomsAvailable",
-        label: "Double rooms available (note room size in sq. ft. in comments)",
+        key: "singleRoomsAvailable",
+        label: "How many single rooms are available? (note room size in sq. ft. in comments)",
         inputType: "number",
         unit: "rooms",
-        placeholder: "e.g. 100",
+        placeholder: "e.g. 40",
         allowComment: true,
       },
       {
-        key: "doubleRoomPricesInr",
-        label: "Room Tariff (2 Guests / Double Occupancy) — Online vs Offered (₹ / Night)",
+        key: "singleRoomsBlockable",
+        label: "How many single rooms can be blocked for us (flat room block)?",
+        inputType: "number",
+        unit: "rooms",
+        placeholder: "e.g. 25",
+        allowComment: true,
+      },
+      {
+        key: "singleRoomPricesInr",
+        label: "Single Occupancy Room Tariff — Online vs Offered (₹ / Night)",
         inputType: "inr_pair",
         primaryLabel: "Online Tariff (₹ / Night)",
         secondaryLabel: "Offered Tariff (₹ / Night)",
         allowComment: true,
       },
       {
+        key: "singleRoomGstPercent",
+        label: "Single Occupancy Room — Applicable GST (%)",
+        inputType: "number",
+        unit: "%",
+        placeholder: "e.g. 12 or 18",
+        allowComment: true,
+      },
+      {
+        key: "doubleRoomsAvailable",
+        label: "How many double rooms are available? (note room size in sq. ft. in comments)",
+        inputType: "number",
+        unit: "rooms",
+        placeholder: "e.g. 100",
+        allowComment: true,
+      },
+      {
         key: "doubleRoomsBlockable",
-        label: "How many double rooms can be blocked for us?",
+        label: "How many double rooms can be blocked for us (flat room block)?",
         inputType: "number",
         unit: "rooms",
         placeholder: "e.g. 60",
         allowComment: true,
       },
       {
+        key: "doubleRoomPricesInr",
+        label: "Double Room Tariff (2 Guests / Double Occupancy) — Online vs Offered (₹ / Night)",
+        inputType: "inr_pair",
+        primaryLabel: "Online Tariff (₹ / Night)",
+        secondaryLabel: "Offered Tariff (₹ / Night)",
+        allowComment: true,
+      },
+      {
+        key: "doubleRoomGstPercent",
+        label: "Double Room — Applicable GST (%)",
+        inputType: "number",
+        unit: "%",
+        placeholder: "e.g. 12 or 18",
+        allowComment: true,
+      },
+      {
         key: "familyRoomsAvailable",
-        label: "Family rooms available (note room size in sq. ft. in comments)",
+        label: "How many family rooms are available? (note room size in sq. ft. in comments)",
         inputType: "number",
         unit: "rooms",
         placeholder: "e.g. 25",
+        allowComment: true,
+      },
+      {
+        key: "familyRoomsBlockable",
+        label: "How many family rooms can be blocked for us (flat room block)?",
+        inputType: "number",
+        unit: "rooms",
+        placeholder: "e.g. 15",
         allowComment: true,
       },
       {
@@ -266,19 +314,27 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
         allowComment: true,
       },
       {
-        key: "familyRoomsBlockable",
-        label: "How many family rooms can be blocked for us?",
+        key: "familyRoomGstPercent",
+        label: "Family Room — Applicable GST (%)",
         inputType: "number",
-        unit: "rooms",
-        placeholder: "e.g. 15",
+        unit: "%",
+        placeholder: "e.g. 12 or 18",
         allowComment: true,
       },
       {
         key: "suitesAvailable",
-        label: "Suites available (note suite size in sq. ft. in comments)",
+        label: "How many suites are available? (note suite size in sq. ft. in comments)",
         inputType: "number",
         unit: "suites",
         placeholder: "e.g. 10",
+        allowComment: true,
+      },
+      {
+        key: "suitesBlockable",
+        label: "How many suites can be blocked for us (flat room block)?",
+        inputType: "number",
+        unit: "suites",
+        placeholder: "e.g. 5",
         allowComment: true,
       },
       {
@@ -290,11 +346,11 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
         allowComment: true,
       },
       {
-        key: "suitesBlockable",
-        label: "How many suites can be blocked for us?",
+        key: "suiteGstPercent",
+        label: "Suite — Applicable GST (%)",
         inputType: "number",
-        unit: "suites",
-        placeholder: "e.g. 5",
+        unit: "%",
+        placeholder: "e.g. 18",
         allowComment: true,
       },
       {
@@ -390,7 +446,7 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
       },
       {
         key: "breakfastIncluded",
-        label: "Is complimentary breakfast included? (Specify type in comments)",
+        label: "Is complimentary daily breakfast included for every delegate? (Specify type in comments)",
         inputType: "dropdown",
         options: [
           "Yes — Buffet Breakfast Included",
@@ -401,7 +457,7 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
       },
       {
         key: "busParkingAvailable",
-        label: "Is there sufficient space for bus parking outside the hotel?",
+        label: "Is there sufficient space for a bus staging/parking area outside the hotel and/or public transit access?",
         inputType: "dropdown",
         options: [
           "Yes — Dedicated Bus Parking Space",
@@ -412,7 +468,7 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
       },
       {
         key: "meetingRoomsLobby",
-        label: "Will designated meeting rooms be available for our operations near/in the lobby?",
+        label: "Will a designated meeting room be available to organize volunteers and delegate groups near/in the lobby?",
         inputType: "dropdown",
         options: [
           "Yes — Complimentary",
@@ -423,7 +479,7 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
       },
       {
         key: "welcomeDeskLobby",
-        label: "Will space be available for a welcome desk in the lobby?",
+        label: "Will space be available for a welcome desk in the lobby to greet and assist delegates?",
         inputType: "dropdown",
         options: [
           "Yes — Complimentary",
@@ -443,9 +499,44 @@ export const HOTEL_CHECKLIST_SECTIONS: HotelChecklistSection[] = [
   },
   {
     id: "payment_booking_photos",
-    title: "6. Payment Terms, Booking Conditions & Photographic Record",
-    description: "Accepted payment modes, advance booking window, complimentary rooms, commission, and photos.",
+    title: "6. Commercial & Room Block Terms (Fact Sheet Alignment), Payment & Photos",
+    description: "7-night flat room block, 1:20 complimentary ratio, 10% commission, meeting planner points, 8–12 month advance online booking, payment modes, and photos.",
     questions: [
+      {
+        key: "flatRoomBlock7Nights",
+        label: "Can you provide a flat room block for a 7-night minimum (up to 10+ nights) at competitive commissioned rates?",
+        inputType: "dropdown",
+        options: ["Yes", "No"],
+        allowComment: true,
+      },
+      {
+        key: "complimentaryRatio1to20",
+        label: "Can you provide 1 complimentary room night per 20 room nights booked (1:20 ratio or better)?",
+        inputType: "dropdown",
+        options: ["Yes", "No"],
+        allowComment: true,
+      },
+      {
+        key: "commission10PercentOffer",
+        label: "Can you offer a 10% commission (or better) on all delegate room revenue booked in the block?",
+        inputType: "dropdown",
+        options: ["Yes", "No"],
+        allowComment: true,
+      },
+      {
+        key: "meetingPlannerPoints",
+        label: "Are meeting planner points awarded on the room block per your hotel's planner policy?",
+        inputType: "dropdown",
+        options: ["Yes", "No"],
+        allowComment: true,
+      },
+      {
+        key: "advanceOnlineBooking8to12Months",
+        label: "Can reservations be booked 8–12 months in advance via an online booking link/code with a 1-night deposit guarantee?",
+        inputType: "dropdown",
+        options: ["Yes", "No"],
+        allowComment: true,
+      },
       {
         key: "paymentMethods",
         label: "Payment methods accepted",
@@ -516,16 +607,23 @@ export interface HotelChecklistSummary {
   distanceKm: number | null;
   travelTimeMinutes: number | null;
   totalRoomsAvailable: number;
+  singleBlockable: number;
   doubleBlockable: number;
   familyBlockable: number;
   suiteBlockable: number;
   totalBlockableRooms: number;
+  singleOnlineInr: number;
+  singleOfferedInr: number;
+  singleGstPercent: string;
   doubleOnlineInr: number;
   doubleOfferedInr: number;
+  doubleGstPercent: string;
   familyOnlineInr: number;
   familyOfferedInr: number;
+  familyGstPercent: string;
   suiteOnlineInr: number;
   suiteOfferedInr: number;
+  suiteGstPercent: string;
   estimatedPerNightInr: number;
   roomQuality: string;
   toiletQuality: string;
@@ -592,20 +690,29 @@ export function computeHotelChecklistSummary(
       : null;
 
   const totalRoomsAvailable = Math.round(parseDigitsNumber(safe.totalRoomsAvailable?.value));
+  const singleBlockable = Math.round(parseDigitsNumber(safe.singleRoomsBlockable?.value));
   const doubleBlockable = Math.round(parseDigitsNumber(safe.doubleRoomsBlockable?.value));
   const familyBlockable = Math.round(parseDigitsNumber(safe.familyRoomsBlockable?.value));
   const suiteBlockable = Math.round(parseDigitsNumber(safe.suitesBlockable?.value));
-  const totalBlockableRooms = doubleBlockable + familyBlockable + suiteBlockable;
+  const totalBlockableRooms =
+    singleBlockable + doubleBlockable + familyBlockable + suiteBlockable;
 
+  const singleOnlineInr = parseDigitsNumber(safe.singleRoomPricesInr?.value);
+  const singleOfferedInr = parseDigitsNumber(safe.singleRoomPricesInr?.secondaryValue);
+  const singleGstPercent = String(safe.singleRoomGstPercent?.value ?? "").trim();
   const doubleOnlineInr = parseDigitsNumber(safe.doubleRoomPricesInr?.value);
   const doubleOfferedInr = parseDigitsNumber(safe.doubleRoomPricesInr?.secondaryValue);
+  const doubleGstPercent = String(safe.doubleRoomGstPercent?.value ?? "").trim();
   const familyOnlineInr = parseDigitsNumber(safe.familyRoomPricesInr?.value);
   const familyOfferedInr = parseDigitsNumber(safe.familyRoomPricesInr?.secondaryValue);
+  const familyGstPercent = String(safe.familyRoomGstPercent?.value ?? "").trim();
   const suiteOnlineInr = parseDigitsNumber(safe.suitePricesInr?.value);
   const suiteOfferedInr = parseDigitsNumber(safe.suitePricesInr?.secondaryValue);
+  const suiteGstPercent = String(safe.suiteGstPercent?.value ?? "").trim();
 
   const estimatedPerNightInr = Math.round(
-    doubleBlockable * doubleOfferedInr +
+    singleBlockable * singleOfferedInr +
+      doubleBlockable * doubleOfferedInr +
       familyBlockable * familyOfferedInr +
       suiteBlockable * suiteOfferedInr
   );
@@ -634,16 +741,23 @@ export function computeHotelChecklistSummary(
     distanceKm,
     travelTimeMinutes,
     totalRoomsAvailable,
+    singleBlockable,
     doubleBlockable,
     familyBlockable,
     suiteBlockable,
     totalBlockableRooms,
+    singleOnlineInr,
+    singleOfferedInr,
+    singleGstPercent,
     doubleOnlineInr,
     doubleOfferedInr,
+    doubleGstPercent,
     familyOnlineInr,
     familyOfferedInr,
+    familyGstPercent,
     suiteOnlineInr,
     suiteOfferedInr,
+    suiteGstPercent,
     estimatedPerNightInr,
     roomQuality: String(safe.roomQuality?.value ?? ""),
     toiletQuality: String(safe.toiletQuality?.value ?? ""),

@@ -10,11 +10,14 @@ import {
   type HotelAnswerEntry,
   type HotelChecklistResponsesMap,
 } from "@/modules/hotels/hotel-checklist-spec";
+import { parseDigitsNumber } from "@/modules/surveys/sub-venue-spec";
 
-const yesNoFieldSchema = z.object({
-  choice: z.enum(["", "Yes", "No"]).default(""),
-  details: z.string().trim().max(1000).default(""),
-});
+const yesNoFieldSchema = z
+  .object({
+    choice: z.enum(["", "Yes", "No"]).default(""),
+    details: z.string().trim().max(1000).default(""),
+  })
+  .default({ choice: "", details: "" });
 
 const hotelQuestionnaireSchema = z.object({
   hotelId: z.string().uuid().optional().nullable().or(z.literal("")),
@@ -31,23 +34,39 @@ const hotelQuestionnaireSchema = z.object({
   contactPhone: z.string().trim().max(64).default(""),
   contactEmail: z.string().trim().max(200).default(""),
 
-  // 2. Check-In, Check-Out and Room Inventory
+  // 2. Check-In, Check-Out and Room Inventory (7-Night Min. / Flat Room Block)
   checkInTime: z.string().trim().max(300).default(""),
   checkOutTime: z.string().trim().max(300).default(""),
   totalRoomsAvailable: z.string().trim().max(100).default(""),
   totalRoomsNotes: z.string().trim().max(300).default(""),
+
+  singleRoomsAvailable: z.string().trim().max(100).default(""),
+  singleRoomSize: z.string().trim().max(300).default(""),
+  singleRoomsBlockable: z.string().trim().max(100).default(""),
+  singleRoomsBlockableNotes: z.string().trim().max(300).default(""),
+  singleRoomRate: z.string().trim().max(100).default(""),
+  singleRoomGst: z.string().trim().max(50).default(""),
+
   doubleRoomsAvailable: z.string().trim().max(100).default(""),
   doubleRoomSize: z.string().trim().max(300).default(""),
   doubleRoomsBlockable: z.string().trim().max(100).default(""),
   doubleRoomsBlockableNotes: z.string().trim().max(300).default(""),
+  doubleRoomRate: z.string().trim().max(100).default(""),
+  doubleRoomGst: z.string().trim().max(50).default(""),
+
   familyRoomsAvailable: z.string().trim().max(100).default(""),
   familyRoomSize: z.string().trim().max(300).default(""),
   familyRoomsBlockable: z.string().trim().max(100).default(""),
   familyRoomsBlockableNotes: z.string().trim().max(300).default(""),
+  familyRoomRate: z.string().trim().max(100).default(""),
+  familyRoomGst: z.string().trim().max(50).default(""),
+
   suitesAvailable: z.string().trim().max(100).default(""),
   suiteSize: z.string().trim().max(300).default(""),
   suitesBlockable: z.string().trim().max(100).default(""),
   suitesBlockableNotes: z.string().trim().max(300).default(""),
+  suiteRate: z.string().trim().max(100).default(""),
+  suiteGst: z.string().trim().max(50).default(""),
 
   // 3. Dining and Hotel Facilities
   restaurantAvailable: yesNoFieldSchema,
@@ -56,6 +75,13 @@ const hotelQuestionnaireSchema = z.object({
   meetingRoomsLobby: yesNoFieldSchema,
   welcomeDeskLobby: yesNoFieldSchema,
   swimmingPoolAvailable: yesNoFieldSchema,
+
+  // 4. Commercial & Room Block Terms (Fact Sheet Alignment)
+  flatRoomBlock7Nights: yesNoFieldSchema,
+  complimentaryRatio1to20: yesNoFieldSchema,
+  commission10PercentOffer: yesNoFieldSchema,
+  meetingPlannerPoints: yesNoFieldSchema,
+  advanceOnlineBooking8to12Months: yesNoFieldSchema,
 
   additionalComments: z.string().trim().max(3000).default(""),
 });
@@ -75,6 +101,28 @@ function mergeAnswer(
     ...(cleanVal ? { value: cleanVal } : {}),
     ...(cleanComment ? { comment: cleanComment } : {}),
   } satisfies HotelAnswerEntry;
+}
+
+function mergeOfferedRateAndGst(
+  existing: HotelChecklistResponsesMap,
+  priceKey: string,
+  gstKey: string,
+  rate: string,
+  gst: string
+) {
+  const cleanRate = rate.trim();
+  const cleanGst = gst.trim().replace(/%/g, "").trim();
+  if (cleanRate) {
+    const prev = existing[priceKey];
+    existing[priceKey] = {
+      ...(prev ?? {}),
+      secondaryValue: cleanRate,
+      ...(cleanGst ? { comment: `GST: ${cleanGst}%` } : {}),
+    } satisfies HotelAnswerEntry;
+  }
+  if (cleanGst) {
+    mergeAnswer(existing, gstKey, cleanGst);
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -151,7 +199,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Merge questionnaire answers into existing responses without overwriting internal ratings/prices
+    // Merge questionnaire answers into existing responses without overwriting internal ratings/online prices
     const mergedResponses: HotelChecklistResponsesMap = existingHotel?.inspectionResponses
       ? { ...(existingHotel.inspectionResponses as HotelChecklistResponsesMap) }
       : {};
@@ -167,8 +215,29 @@ export async function POST(req: NextRequest) {
     mergeAnswer(mergedResponses, "checkInTime", input.checkInTime);
     mergeAnswer(mergedResponses, "checkOutTime", input.checkOutTime);
 
-    // Room Inventory
+    // Room Inventory + Rates & GST %
     mergeAnswer(mergedResponses, "totalRoomsAvailable", input.totalRoomsAvailable, input.totalRoomsNotes);
+
+    mergeAnswer(
+      mergedResponses,
+      "singleRoomsAvailable",
+      input.singleRoomsAvailable,
+      input.singleRoomSize ? `Room size: ${input.singleRoomSize}` : ""
+    );
+    mergeAnswer(
+      mergedResponses,
+      "singleRoomsBlockable",
+      input.singleRoomsBlockable,
+      input.singleRoomsBlockableNotes
+    );
+    mergeOfferedRateAndGst(
+      mergedResponses,
+      "singleRoomPricesInr",
+      "singleRoomGstPercent",
+      input.singleRoomRate,
+      input.singleRoomGst
+    );
+
     mergeAnswer(
       mergedResponses,
       "doubleRoomsAvailable",
@@ -181,6 +250,14 @@ export async function POST(req: NextRequest) {
       input.doubleRoomsBlockable,
       input.doubleRoomsBlockableNotes
     );
+    mergeOfferedRateAndGst(
+      mergedResponses,
+      "doubleRoomPricesInr",
+      "doubleRoomGstPercent",
+      input.doubleRoomRate,
+      input.doubleRoomGst
+    );
+
     mergeAnswer(
       mergedResponses,
       "familyRoomsAvailable",
@@ -193,6 +270,14 @@ export async function POST(req: NextRequest) {
       input.familyRoomsBlockable,
       input.familyRoomsBlockableNotes
     );
+    mergeOfferedRateAndGst(
+      mergedResponses,
+      "familyRoomPricesInr",
+      "familyRoomGstPercent",
+      input.familyRoomRate,
+      input.familyRoomGst
+    );
+
     mergeAnswer(
       mergedResponses,
       "suitesAvailable",
@@ -205,8 +290,15 @@ export async function POST(req: NextRequest) {
       input.suitesBlockable,
       input.suitesBlockableNotes
     );
+    mergeOfferedRateAndGst(
+      mergedResponses,
+      "suitePricesInr",
+      "suiteGstPercent",
+      input.suiteRate,
+      input.suiteGst
+    );
 
-    // Dining & Hotel Facilities
+    // 3. Dining & Hotel Facilities
     mergeAnswer(
       mergedResponses,
       "restaurantAvailable",
@@ -260,6 +352,54 @@ export async function POST(req: NextRequest) {
       input.swimmingPoolAvailable.details
     );
 
+    // 4. Commercial & Room Block Terms (Fact Sheet Alignment)
+    mergeAnswer(
+      mergedResponses,
+      "flatRoomBlock7Nights",
+      input.flatRoomBlock7Nights.choice,
+      input.flatRoomBlock7Nights.details
+    );
+    mergeAnswer(
+      mergedResponses,
+      "complimentaryRatio1to20",
+      input.complimentaryRatio1to20.choice,
+      input.complimentaryRatio1to20.details
+    );
+    mergeAnswer(
+      mergedResponses,
+      "commission10PercentOffer",
+      input.commission10PercentOffer.choice,
+      input.commission10PercentOffer.details
+    );
+    if (
+      input.commission10PercentOffer.choice === "Yes" &&
+      !mergedResponses.commissionRate?.value
+    ) {
+      mergeAnswer(
+        mergedResponses,
+        "commissionRate",
+        input.commission10PercentOffer.details || "10% (or better)"
+      );
+    }
+    mergeAnswer(
+      mergedResponses,
+      "meetingPlannerPoints",
+      input.meetingPlannerPoints.choice,
+      input.meetingPlannerPoints.details
+    );
+    mergeAnswer(
+      mergedResponses,
+      "advanceOnlineBooking8to12Months",
+      input.advanceOnlineBooking8to12Months.choice,
+      input.advanceOnlineBooking8to12Months.details
+    );
+    if (
+      input.advanceOnlineBooking8to12Months.choice === "Yes" &&
+      !mergedResponses.advanceBookingPeriod?.value
+    ) {
+      mergeAnswer(mergedResponses, "advanceBookingPeriod", "6–12 Months");
+    }
+
     if (input.additionalComments) {
       mergedResponses.hotelQuestionnaireComments = {
         value: input.additionalComments,
@@ -267,6 +407,16 @@ export async function POST(req: NextRequest) {
     }
 
     const summary = computeHotelChecklistSummary(mergedResponses);
+    const syncedRate =
+      summary.doubleOfferedInr > 0
+        ? summary.doubleOfferedInr
+        : summary.singleOfferedInr > 0
+          ? summary.singleOfferedInr
+          : 0;
+    const syncedGstNum = parseDigitsNumber(
+      summary.doubleGstPercent || summary.singleGstPercent || summary.familyGstPercent || summary.suiteGstPercent
+    );
+
     const notesParts: string[] = [];
     if (existingHotel?.notes) notesParts.push(existingHotel.notes);
     if (input.hotelTypeNotes) notesParts.push(`Hotel type note: ${input.hotelTypeNotes}`);
@@ -339,6 +489,10 @@ export async function POST(req: NextRequest) {
             ...(summary.totalBlockableRooms > 0
               ? { blockedRooms: summary.totalBlockableRooms }
               : {}),
+            ...(syncedRate > 0 ? { ratePerNight: new Prisma.Decimal(syncedRate) } : {}),
+            ...(syncedGstNum > 0 && syncedGstNum <= 100
+              ? { gstPercent: new Prisma.Decimal(syncedGstNum) }
+              : {}),
             ...(existingHotel.status === "SHORTLISTED" ? { status: "PROPOSAL_RECEIVED" } : {}),
             notes: combinedNotes,
             inspectionResponses: mergedResponses as unknown as Prisma.InputJsonValue,
@@ -359,6 +513,11 @@ export async function POST(req: NextRequest) {
             contactEmail: input.contactEmail || null,
             totalRooms: summary.totalRoomsAvailable,
             blockedRooms: summary.totalBlockableRooms,
+            nights: 7,
+            ...(syncedRate > 0 ? { ratePerNight: new Prisma.Decimal(syncedRate) } : {}),
+            ...(syncedGstNum > 0 && syncedGstNum <= 100
+              ? { gstPercent: new Prisma.Decimal(syncedGstNum) }
+              : {}),
             status: "PROPOSAL_RECEIVED",
             currency: "INR",
             notes: combinedNotes,

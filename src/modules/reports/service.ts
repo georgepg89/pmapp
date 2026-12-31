@@ -419,6 +419,7 @@ export async function generateWeeklyReport(
         return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
       };
       const blockableFromChecklist =
+        parseNum(resp.singleRoomsBlockable?.value) +
         parseNum(resp.doubleRoomsBlockable?.value) +
         parseNum(resp.familyRoomsBlockable?.value) +
         parseNum(resp.suitesBlockable?.value);

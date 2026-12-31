@@ -42,23 +42,39 @@ export function HotelQuestionnaireClient({
   const [contactPhone, setContactPhone] = React.useState("");
   const [contactEmail, setContactEmail] = React.useState("");
 
-  // 2. Check-In, Check-Out & Room Inventory
+  // 2. Check-In, Check-Out & Room Inventory (7-Night Min. / Flat Room Block)
   const [checkInTime, setCheckInTime] = React.useState("");
   const [checkOutTime, setCheckOutTime] = React.useState("");
   const [totalRoomsAvailable, setTotalRoomsAvailable] = React.useState("");
   const [totalRoomsNotes, setTotalRoomsNotes] = React.useState("");
+
+  const [singleRoomsAvailable, setSingleRoomsAvailable] = React.useState("");
+  const [singleRoomSize, setSingleRoomSize] = React.useState("");
+  const [singleRoomsBlockable, setSingleRoomsBlockable] = React.useState("");
+  const [singleRoomsBlockableNotes, setSingleRoomsBlockableNotes] = React.useState("");
+  const [singleRoomRate, setSingleRoomRate] = React.useState("");
+  const [singleRoomGst, setSingleRoomGst] = React.useState("");
+
   const [doubleRoomsAvailable, setDoubleRoomsAvailable] = React.useState("");
   const [doubleRoomSize, setDoubleRoomSize] = React.useState("");
   const [doubleRoomsBlockable, setDoubleRoomsBlockable] = React.useState("");
   const [doubleRoomsBlockableNotes, setDoubleRoomsBlockableNotes] = React.useState("");
+  const [doubleRoomRate, setDoubleRoomRate] = React.useState("");
+  const [doubleRoomGst, setDoubleRoomGst] = React.useState("");
+
   const [familyRoomsAvailable, setFamilyRoomsAvailable] = React.useState("");
   const [familyRoomSize, setFamilyRoomSize] = React.useState("");
   const [familyRoomsBlockable, setFamilyRoomsBlockable] = React.useState("");
   const [familyRoomsBlockableNotes, setFamilyRoomsBlockableNotes] = React.useState("");
+  const [familyRoomRate, setFamilyRoomRate] = React.useState("");
+  const [familyRoomGst, setFamilyRoomGst] = React.useState("");
+
   const [suitesAvailable, setSuitesAvailable] = React.useState("");
   const [suiteSize, setSuiteSize] = React.useState("");
   const [suitesBlockable, setSuitesBlockable] = React.useState("");
   const [suitesBlockableNotes, setSuitesBlockableNotes] = React.useState("");
+  const [suiteRate, setSuiteRate] = React.useState("");
+  const [suiteGst, setSuiteGst] = React.useState("");
 
   // 3. Dining & Hotel Facilities
   const [restaurantAvailable, setRestaurantAvailable] = React.useState<YesNoAnswer>({
@@ -85,6 +101,29 @@ export function HotelQuestionnaireClient({
     choice: "",
     details: "",
   });
+
+  // 4. Commercial & Room Block Terms (Fact Sheet Alignment)
+  const [flatRoomBlock7Nights, setFlatRoomBlock7Nights] = React.useState<YesNoAnswer>({
+    choice: "",
+    details: "",
+  });
+  const [complimentaryRatio1to20, setComplimentaryRatio1to20] = React.useState<YesNoAnswer>({
+    choice: "",
+    details: "",
+  });
+  const [commission10PercentOffer, setCommission10PercentOffer] = React.useState<YesNoAnswer>({
+    choice: "",
+    details: "",
+  });
+  const [meetingPlannerPoints, setMeetingPlannerPoints] = React.useState<YesNoAnswer>({
+    choice: "",
+    details: "",
+  });
+  const [advanceOnlineBooking8to12Months, setAdvanceOnlineBooking8to12Months] =
+    React.useState<YesNoAnswer>({
+      choice: "",
+      details: "",
+    });
 
   const [additionalComments, setAdditionalComments] = React.useState("");
   const [website, setWebsite] = React.useState(""); // honeypot
@@ -126,24 +165,41 @@ export function HotelQuestionnaireClient({
           checkOutTime,
           totalRoomsAvailable,
           totalRoomsNotes,
+          singleRoomsAvailable,
+          singleRoomSize,
+          singleRoomsBlockable,
+          singleRoomsBlockableNotes,
+          singleRoomRate,
+          singleRoomGst,
           doubleRoomsAvailable,
           doubleRoomSize,
           doubleRoomsBlockable,
           doubleRoomsBlockableNotes,
+          doubleRoomRate,
+          doubleRoomGst,
           familyRoomsAvailable,
           familyRoomSize,
           familyRoomsBlockable,
           familyRoomsBlockableNotes,
+          familyRoomRate,
+          familyRoomGst,
           suitesAvailable,
           suiteSize,
           suitesBlockable,
           suitesBlockableNotes,
+          suiteRate,
+          suiteGst,
           restaurantAvailable,
           breakfastIncluded,
           busParkingAvailable,
           meetingRoomsLobby,
           welcomeDeskLobby,
           swimmingPoolAvailable,
+          flatRoomBlock7Nights,
+          complimentaryRatio1to20,
+          commission10PercentOffer,
+          meetingPlannerPoints,
+          advanceOnlineBooking8to12Months,
           additionalComments,
         }),
       });
@@ -213,7 +269,7 @@ export function HotelQuestionnaireClient({
         {/* Header */}
         <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0A2E36]/10 text-[#0A2E36]">
               <Building2 className="h-5 w-5" />
             </div>
             <div>
@@ -221,8 +277,9 @@ export function HotelQuestionnaireClient({
                 JW Event Room Block Questionnaire for Hotel
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                Please fill in the details below and click <strong>Submit Questionnaire</strong>.
-                Ranges (e.g. 100-120) and brief notes are welcome.
+                Please fill in the room inventory, per-night rates &amp; GST %, facilities, and
+                room block terms below, then click <strong>Submit Questionnaire</strong>. Ranges
+                (e.g. 100-120) and brief notes are welcome.
               </p>
             </div>
           </div>
@@ -249,8 +306,8 @@ export function HotelQuestionnaireClient({
           {/* SECTION 1: HOTEL DETAILS */}
           <Card className="bg-white shadow-sm">
             <CardHeader className="border-b border-slate-100 pb-3">
-              <CardTitle className="text-base font-bold uppercase tracking-wide text-primary">
-                Hotel Details
+              <CardTitle className="text-base font-bold text-[#0A2E36]">
+                1. Hotel Details
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 pt-5">
@@ -292,7 +349,7 @@ export function HotelQuestionnaireClient({
                         onClick={() => setHotelType(opt.code)}
                         className={`inline-flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-sm font-medium transition-colors ${
                           selected
-                            ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                            ? "border-[#0A2E36] bg-[#0A2E36] text-white shadow-sm"
                             : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                         }`}
                       >
@@ -346,11 +403,15 @@ export function HotelQuestionnaireClient({
             </CardContent>
           </Card>
 
-          {/* SECTION 2: CHECK-IN, CHECK-OUT AND ROOM INVENTORY */}
+          {/* SECTION 2: CHECK-IN, CHECK-OUT AND ROOM INVENTORY (7-NIGHT MIN. / FLAT ROOM BLOCK) */}
           <Card className="bg-white shadow-sm">
             <CardHeader className="border-b border-slate-100 pb-3">
-              <CardTitle className="text-base font-bold uppercase tracking-wide text-primary">
-                Check-In, Check-Out and Room Inventory
+              <CardTitle className="text-base font-bold text-[#0A2E36]">
+                2. Check-In, Check-Out and Room Inventory{" "}
+                <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-sm font-bold text-amber-950">
+                  7-Night Min.
+                </span>{" "}
+                / Flat Room Block
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-5 pt-5">
@@ -395,117 +456,259 @@ export function HotelQuestionnaireClient({
                 </div>
               </div>
 
-              <div className="space-y-1.5 border-t border-slate-100 pt-4">
-                <label className="text-sm font-semibold text-slate-800">
-                  How many double rooms are available? Include room size.
-                </label>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <Input
-                    placeholder="No. of rooms (e.g. 100)"
-                    value={doubleRoomsAvailable}
-                    onChange={(e) => setDoubleRoomsAvailable(e.target.value)}
-                  />
-                  <Input
-                    placeholder="Room size (e.g. 320 sq. ft. / King & Twin)"
-                    value={doubleRoomSize}
-                    onChange={(e) => setDoubleRoomSize(e.target.value)}
-                    className="sm:col-span-2"
-                  />
+              {/* Single Rooms */}
+              <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/50 p-4">
+                <div className="text-xs font-bold uppercase tracking-wide text-[#176C76]">
+                  Single Occupancy Rooms
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-800">
+                    How many single rooms are available? Include room size.
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Input
+                      placeholder="No. of rooms (e.g. 40)"
+                      value={singleRoomsAvailable}
+                      onChange={(e) => setSingleRoomsAvailable(e.target.value)}
+                      className="bg-white"
+                    />
+                    <Input
+                      placeholder="Room size (e.g. 280 sq. ft.)"
+                      value={singleRoomSize}
+                      onChange={(e) => setSingleRoomSize(e.target.value)}
+                      className="bg-white sm:col-span-2"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-800">
+                    How many single rooms can be blocked for us (flat room block)?
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Input
+                      placeholder="Blockable count (e.g. 25)"
+                      value={singleRoomsBlockable}
+                      onChange={(e) => setSingleRoomsBlockable(e.target.value)}
+                      className="bg-white"
+                    />
+                    <Input
+                      placeholder="Notes (optional)"
+                      value={singleRoomsBlockableNotes}
+                      onChange={(e) => setSingleRoomsBlockableNotes(e.target.value)}
+                      className="bg-white sm:col-span-2"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-800">
+                    Single occupancy room rate / charges per night &amp; applicable GST %
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Input
+                      placeholder="Rate per night (₹) e.g. 5500"
+                      value={singleRoomRate}
+                      onChange={(e) => setSingleRoomRate(e.target.value)}
+                      className="bg-white sm:col-span-2"
+                    />
+                    <Input
+                      placeholder="GST % (e.g. 12)"
+                      value={singleRoomGst}
+                      onChange={(e) => setSingleRoomGst(e.target.value)}
+                      className="bg-white"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-slate-800">
-                  How many double rooms can be blocked for us?
-                </label>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <Input
-                    placeholder="Blockable count (e.g. 60)"
-                    value={doubleRoomsBlockable}
-                    onChange={(e) => setDoubleRoomsBlockable(e.target.value)}
-                  />
-                  <Input
-                    placeholder="Notes (optional)"
-                    value={doubleRoomsBlockableNotes}
-                    onChange={(e) => setDoubleRoomsBlockableNotes(e.target.value)}
-                    className="sm:col-span-2"
-                  />
+              {/* Double Rooms */}
+              <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/50 p-4">
+                <div className="text-xs font-bold uppercase tracking-wide text-[#176C76]">
+                  Double Rooms
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-800">
+                    How many double rooms are available? Include room size.
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Input
+                      placeholder="No. of rooms (e.g. 100)"
+                      value={doubleRoomsAvailable}
+                      onChange={(e) => setDoubleRoomsAvailable(e.target.value)}
+                      className="bg-white"
+                    />
+                    <Input
+                      placeholder="Room size (e.g. 320 sq. ft. / King & Twin)"
+                      value={doubleRoomSize}
+                      onChange={(e) => setDoubleRoomSize(e.target.value)}
+                      className="bg-white sm:col-span-2"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-800">
+                    How many double rooms can be blocked for us (flat room block)?
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Input
+                      placeholder="Blockable count (e.g. 60)"
+                      value={doubleRoomsBlockable}
+                      onChange={(e) => setDoubleRoomsBlockable(e.target.value)}
+                      className="bg-white"
+                    />
+                    <Input
+                      placeholder="Notes (optional)"
+                      value={doubleRoomsBlockableNotes}
+                      onChange={(e) => setDoubleRoomsBlockableNotes(e.target.value)}
+                      className="bg-white sm:col-span-2"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-800">
+                    Double room rate / charges per night &amp; applicable GST %
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Input
+                      placeholder="Rate per night (₹) e.g. 6500"
+                      value={doubleRoomRate}
+                      onChange={(e) => setDoubleRoomRate(e.target.value)}
+                      className="bg-white sm:col-span-2"
+                    />
+                    <Input
+                      placeholder="GST % (e.g. 12)"
+                      value={doubleRoomGst}
+                      onChange={(e) => setDoubleRoomGst(e.target.value)}
+                      className="bg-white"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="space-y-1.5 border-t border-slate-100 pt-4">
-                <label className="text-sm font-semibold text-slate-800">
-                  How many family rooms are available? Include room size.
-                </label>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <Input
-                    placeholder="No. of rooms (e.g. 20)"
-                    value={familyRoomsAvailable}
-                    onChange={(e) => setFamilyRoomsAvailable(e.target.value)}
-                  />
-                  <Input
-                    placeholder="Room size (e.g. 480 sq. ft.)"
-                    value={familyRoomSize}
-                    onChange={(e) => setFamilyRoomSize(e.target.value)}
-                    className="sm:col-span-2"
-                  />
+              {/* Family Rooms */}
+              <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/50 p-4">
+                <div className="text-xs font-bold uppercase tracking-wide text-[#176C76]">
+                  Family Rooms
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-800">
+                    How many family rooms are available? Include room size.
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Input
+                      placeholder="No. of rooms (e.g. 20)"
+                      value={familyRoomsAvailable}
+                      onChange={(e) => setFamilyRoomsAvailable(e.target.value)}
+                      className="bg-white"
+                    />
+                    <Input
+                      placeholder="Room size (e.g. 480 sq. ft.)"
+                      value={familyRoomSize}
+                      onChange={(e) => setFamilyRoomSize(e.target.value)}
+                      className="bg-white sm:col-span-2"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-800">
+                    How many family rooms can be blocked for us (flat room block)?
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Input
+                      placeholder="Blockable count (e.g. 15)"
+                      value={familyRoomsBlockable}
+                      onChange={(e) => setFamilyRoomsBlockable(e.target.value)}
+                      className="bg-white"
+                    />
+                    <Input
+                      placeholder="Notes (optional)"
+                      value={familyRoomsBlockableNotes}
+                      onChange={(e) => setFamilyRoomsBlockableNotes(e.target.value)}
+                      className="bg-white sm:col-span-2"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-800">
+                    Family room rate / charges per night &amp; applicable GST %
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Input
+                      placeholder="Rate per night (₹) e.g. 8500"
+                      value={familyRoomRate}
+                      onChange={(e) => setFamilyRoomRate(e.target.value)}
+                      className="bg-white sm:col-span-2"
+                    />
+                    <Input
+                      placeholder="GST % (e.g. 18)"
+                      value={familyRoomGst}
+                      onChange={(e) => setFamilyRoomGst(e.target.value)}
+                      className="bg-white"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-slate-800">
-                  How many family rooms can be blocked for us?
-                </label>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <Input
-                    placeholder="Blockable count (e.g. 15)"
-                    value={familyRoomsBlockable}
-                    onChange={(e) => setFamilyRoomsBlockable(e.target.value)}
-                  />
-                  <Input
-                    placeholder="Notes (optional)"
-                    value={familyRoomsBlockableNotes}
-                    onChange={(e) => setFamilyRoomsBlockableNotes(e.target.value)}
-                    className="sm:col-span-2"
-                  />
+              {/* Suites */}
+              <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/50 p-4">
+                <div className="text-xs font-bold uppercase tracking-wide text-[#176C76]">
+                  Suites
                 </div>
-              </div>
-
-              <div className="space-y-1.5 border-t border-slate-100 pt-4">
-                <label className="text-sm font-semibold text-slate-800">
-                  How many suites are available? Include suite size.
-                </label>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <Input
-                    placeholder="No. of suites (e.g. 10)"
-                    value={suitesAvailable}
-                    onChange={(e) => setSuitesAvailable(e.target.value)}
-                  />
-                  <Input
-                    placeholder="Suite size (e.g. 650 sq. ft.)"
-                    value={suiteSize}
-                    onChange={(e) => setSuiteSize(e.target.value)}
-                    className="sm:col-span-2"
-                  />
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-800">
+                    How many suites are available? Include suite size.
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Input
+                      placeholder="No. of suites (e.g. 10)"
+                      value={suitesAvailable}
+                      onChange={(e) => setSuitesAvailable(e.target.value)}
+                      className="bg-white"
+                    />
+                    <Input
+                      placeholder="Suite size (e.g. 650 sq. ft.)"
+                      value={suiteSize}
+                      onChange={(e) => setSuiteSize(e.target.value)}
+                      className="bg-white sm:col-span-2"
+                    />
+                  </div>
                 </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-slate-800">
-                  How many suites can be blocked for us?
-                </label>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <Input
-                    placeholder="Blockable count (e.g. 5)"
-                    value={suitesBlockable}
-                    onChange={(e) => setSuitesBlockable(e.target.value)}
-                  />
-                  <Input
-                    placeholder="Notes (optional)"
-                    value={suitesBlockableNotes}
-                    onChange={(e) => setSuitesBlockableNotes(e.target.value)}
-                    className="sm:col-span-2"
-                  />
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-800">
+                    How many suites can be blocked for us (flat room block)?
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Input
+                      placeholder="Blockable count (e.g. 5)"
+                      value={suitesBlockable}
+                      onChange={(e) => setSuitesBlockable(e.target.value)}
+                      className="bg-white"
+                    />
+                    <Input
+                      placeholder="Notes (optional)"
+                      value={suitesBlockableNotes}
+                      onChange={(e) => setSuitesBlockableNotes(e.target.value)}
+                      className="bg-white sm:col-span-2"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-800">
+                    Suite rate / charges per night &amp; applicable GST %
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Input
+                      placeholder="Rate per night (₹) e.g. 14000"
+                      value={suiteRate}
+                      onChange={(e) => setSuiteRate(e.target.value)}
+                      className="bg-white sm:col-span-2"
+                    />
+                    <Input
+                      placeholder="GST % (e.g. 18)"
+                      value={suiteGst}
+                      onChange={(e) => setSuiteGst(e.target.value)}
+                      className="bg-white"
+                    />
+                  </div>
                 </div>
               </div>
             </CardContent>
@@ -514,8 +717,8 @@ export function HotelQuestionnaireClient({
           {/* SECTION 3: DINING AND HOTEL FACILITIES */}
           <Card className="bg-white shadow-sm">
             <CardHeader className="border-b border-slate-100 pb-3">
-              <CardTitle className="text-base font-bold uppercase tracking-wide text-primary">
-                Dining and Hotel Facilities
+              <CardTitle className="text-base font-bold text-[#0A2E36]">
+                3. Dining and Hotel Facilities
               </CardTitle>
             </CardHeader>
             <CardContent className="divide-y divide-slate-100 pt-2">
@@ -526,25 +729,25 @@ export function HotelQuestionnaireClient({
                 onChange={setRestaurantAvailable}
               />
               <YesNoQuestionRow
-                label="Is complimentary breakfast included? If yes, specify the type."
+                label="Is complimentary daily breakfast included for every delegate? If yes, specify the type."
                 placeholder="e.g. Buffet breakfast (Indian & Continental), timings..."
                 value={breakfastIncluded}
                 onChange={setBreakfastIncluded}
               />
               <YesNoQuestionRow
-                label="Is there sufficient space for bus parking outside the hotel?"
-                placeholder="e.g. Dedicated space for 4 coaches / drop-off bay..."
+                label="Is there sufficient space for a bus staging/parking area outside the hotel and/or public transit access?"
+                placeholder="e.g. Dedicated staging space for coaches / public transit distance..."
                 value={busParkingAvailable}
                 onChange={setBusParkingAvailable}
               />
               <YesNoQuestionRow
-                label="Will designated meeting rooms be available for our operations near/in the lobby?"
+                label="Will a designated meeting room be available to organize volunteers and delegate groups near/in the lobby?"
                 placeholder="e.g. Complimentary boardroom / chargeable rate & capacity..."
                 value={meetingRoomsLobby}
                 onChange={setMeetingRoomsLobby}
               />
               <YesNoQuestionRow
-                label="Will space be available for a welcome desk in the lobby?"
+                label="Will space be available for a welcome desk in the lobby to greet and assist delegates?"
                 placeholder="e.g. Complimentary table & chairs in main lobby..."
                 value={welcomeDeskLobby}
                 onChange={setWelcomeDeskLobby}
@@ -555,14 +758,55 @@ export function HotelQuestionnaireClient({
                 value={swimmingPoolAvailable}
                 onChange={setSwimmingPoolAvailable}
               />
+            </CardContent>
+          </Card>
+
+          {/* SECTION 4: COMMERCIAL & ROOM BLOCK TERMS (FACT SHEET ALIGNMENT) */}
+          <Card className="bg-white shadow-sm">
+            <CardHeader className="border-b border-slate-100 pb-3">
+              <CardTitle className="text-base font-bold text-[#0A2E36]">
+                4. Commercial &amp; Room Block Terms (Fact Sheet Alignment)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="divide-y divide-slate-100 pt-2">
+              <YesNoQuestionRow
+                label="Can you provide a flat room block for a 7-night minimum (up to 10+ nights) at competitive commissioned rates?"
+                placeholder="Optional details (max nights, rate flexibility)..."
+                value={flatRoomBlock7Nights}
+                onChange={setFlatRoomBlock7Nights}
+              />
+              <YesNoQuestionRow
+                label="Can you provide 1 complimentary room night per 20 room nights booked (1:20 ratio or better)?"
+                placeholder="Optional details (e.g. 1:15 ratio, cumulative calculation)..."
+                value={complimentaryRatio1to20}
+                onChange={setComplimentaryRatio1to20}
+              />
+              <YesNoQuestionRow
+                label="Can you offer a 10% commission (or better) on all delegate room revenue booked in the block?"
+                placeholder="Optional details (commission % and payment schedule)..."
+                value={commission10PercentOffer}
+                onChange={setCommission10PercentOffer}
+              />
+              <YesNoQuestionRow
+                label="Are meeting planner points awarded on the room block per your hotel's planner policy?"
+                placeholder="Optional details (loyalty program / points cap)..."
+                value={meetingPlannerPoints}
+                onChange={setMeetingPlannerPoints}
+              />
+              <YesNoQuestionRow
+                label="Can reservations be booked 8–12 months in advance via an online booking link/code with a 1-night deposit guarantee?"
+                placeholder="Optional details (booking window, cancellation / deposit terms)..."
+                value={advanceOnlineBooking8to12Months}
+                onChange={setAdvanceOnlineBooking8to12Months}
+              />
 
               <div className="space-y-1.5 pt-4">
                 <label className="text-sm font-semibold text-slate-800">
-                  Any additional comments you wish to add?
+                  Any additional comments, group rates, or incentives you wish to add?
                 </label>
                 <textarea
                   rows={3}
-                  placeholder="Share any additional information, special group offers, or notes..."
+                  placeholder="Share any additional information, group rates, concessions, or incentives..."
                   value={additionalComments}
                   onChange={(e) => setAdditionalComments(e.target.value)}
                   className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -576,7 +820,12 @@ export function HotelQuestionnaireClient({
             <p className="text-xs text-muted-foreground">
               Your responses will be sent directly to our Rooming Coordination team.
             </p>
-            <Button type="submit" size="lg" disabled={submitting} className="sm:min-w-[220px]">
+            <Button
+              type="submit"
+              size="lg"
+              disabled={submitting}
+              className="bg-[#0A2E36] hover:bg-[#176C76] sm:min-w-[220px]"
+            >
               <Send className="h-4 w-4" />
               {submitting ? "Submitting..." : "Submit Questionnaire"}
             </Button>

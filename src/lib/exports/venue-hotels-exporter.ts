@@ -396,7 +396,7 @@ export async function renderVenueHotelsReportXlsx(
   const wsHotels = wb.addWorksheet("Nearby Hotels", {
     views: [{ state: "frozen", ySplit: 2 }],
   });
-  styleExcelBanner(wsHotels, `SURROUNDING HOTELS INSPECTED AROUND ${data.venue.title.toUpperCase()}`, 29);
+  styleExcelBanner(wsHotels, `SURROUNDING HOTELS INSPECTED AROUND ${data.venue.title.toUpperCase()}`, 41);
   const hotelHdr = wsHotels.addRow([
     "Hotel Name",
     "Category",
@@ -406,13 +406,19 @@ export async function renderVenueHotelsReportXlsx(
     "Transport Mode",
     "Total Rooms",
     "Total Blockable",
+    "Single Blockable",
+    "Single Offered (₹)",
+    "Single GST %",
     "Double Blockable",
-    "Room Online (₹)",
-    "Room Offered (₹)",
+    "Double Online (₹)",
+    "Double Offered (₹)",
+    "Double GST %",
     "Family Blockable",
     "Family Offered (₹)",
+    "Family GST %",
     "Suites Blockable",
     "Suite Offered (₹)",
+    "Suite GST %",
     "Max Guests / Room",
     "Extra Bed & Charge",
     "Connecting Rooms",
@@ -423,10 +429,16 @@ export async function renderVenueHotelsReportXlsx(
     "Bus Parking",
     "Welcome Desk",
     "Lobby Meeting Rooms",
+    "7-Night Flat Block",
+    "1:20 Comp Ratio",
+    "10% Commission Offer",
+    "Meeting Planner Pts",
+    "8–12 Mo Online Booking",
     "Free Rooms",
     "Commission",
     "Available Stay Dates",
     "Contact & Address",
+    "Notes",
   ]);
   styleExcelTableHeader(hotelHdr);
 
@@ -459,13 +471,19 @@ export async function renderVenueHotelsReportXlsx(
       h.distanceToThisVenue.transportMode,
       s.totalRoomsAvailable || "—",
       s.totalBlockableRooms,
+      s.singleBlockable,
+      s.singleOfferedInr || "",
+      s.singleGstPercent ? `${s.singleGstPercent}%` : "—",
       s.doubleBlockable,
       s.doubleOnlineInr || "",
       s.doubleOfferedInr || "",
+      s.doubleGstPercent ? `${s.doubleGstPercent}%` : "—",
       s.familyBlockable,
       s.familyOfferedInr || "",
+      s.familyGstPercent ? `${s.familyGstPercent}%` : "—",
       s.suiteBlockable,
       s.suiteOfferedInr || "",
+      s.suiteGstPercent ? `${s.suiteGstPercent}%` : "—",
       d.maxGuestsPerRoom || "—",
       extraBedText,
       connText,
@@ -476,20 +494,26 @@ export async function renderVenueHotelsReportXlsx(
       s.busParking || "—",
       s.welcomeDesk || "—",
       d.meetingRoomsLobby || "—",
+      d.flatRoomBlock7Nights || "—",
+      d.complimentaryRatio1to20 || "—",
+      d.commission10PercentOffer || "—",
+      d.meetingPlannerPoints || "—",
+      d.advanceOnlineBooking8to12Months || "—",
       s.complimentaryRooms,
       s.commissionRate || "—",
       s.availableStayLabel,
       contactBlock || "—",
+      h.notes || "—",
     ]);
     styleExcelDataRow(r, idx % 2 === 1);
-    for (const colIdx of [10, 11, 13, 15]) {
+    for (const colIdx of [10, 13, 14, 17, 20]) {
       if (typeof r.getCell(colIdx).value === "number") {
         r.getCell(colIdx).numFmt = '"₹"#,##0';
       }
     }
   });
   wsHotels.columns.forEach((col, i) => {
-    col.width = i === 0 ? 26 : i === 28 ? 40 : i === 5 || i === 27 ? 24 : 16;
+    col.width = i === 0 ? 26 : i === 39 || i === 40 ? 38 : i === 5 || i === 38 ? 24 : 16;
   });
 
   // ---- Sheet 5: Evidence & Media Index ----
@@ -1187,7 +1211,7 @@ export async function renderVenueHotelsReportDocx(
         ["Check-In / Check-Out", `Check-In: ${d.checkInTime || "—"}   |   Check-Out: ${d.checkOutTime || "—"}`],
         [
           "Room Inventory & Tariffs",
-          `Total: ${s.totalRoomsAvailable || "—"} | Blockable: ${s.totalBlockableRooms} (Double: ${s.doubleBlockable} @ ${s.doubleOfferedInr > 0 ? docxInr(s.doubleOfferedInr) : "—"}, Family: ${s.familyBlockable} @ ${s.familyOfferedInr > 0 ? docxInr(s.familyOfferedInr) : "—"}, Suites: ${s.suiteBlockable} @ ${s.suiteOfferedInr > 0 ? docxInr(s.suiteOfferedInr) : "—"})`,
+          `Total: ${s.totalRoomsAvailable || "—"} | Blockable: ${s.totalBlockableRooms} (Single: ${s.singleBlockable} @ ${s.singleOfferedInr > 0 ? `${docxInr(s.singleOfferedInr)}${s.singleGstPercent ? ` + ${s.singleGstPercent}% GST` : ""}` : "—"}, Double: ${s.doubleBlockable} @ ${s.doubleOfferedInr > 0 ? `${docxInr(s.doubleOfferedInr)}${s.doubleGstPercent ? ` + ${s.doubleGstPercent}% GST` : ""}` : "—"}, Family: ${s.familyBlockable} @ ${s.familyOfferedInr > 0 ? `${docxInr(s.familyOfferedInr)}${s.familyGstPercent ? ` + ${s.familyGstPercent}% GST` : ""}` : "—"}, Suites: ${s.suiteBlockable} @ ${s.suiteOfferedInr > 0 ? `${docxInr(s.suiteOfferedInr)}${s.suiteGstPercent ? ` + ${s.suiteGstPercent}% GST` : ""}` : "—"})`,
         ],
         [
           "Occupancy, Extra Beds & Connecting Rooms",
@@ -1202,8 +1226,8 @@ export async function renderVenueHotelsReportDocx(
           `Restaurant: ${d.restaurantAvailable || "—"} | Breakfast: ${s.breakfastIncluded || "—"} | Bus Parking: ${s.busParking || "—"} | Welcome Desk: ${s.welcomeDesk || "—"} | Lobby Meeting Rms: ${d.meetingRoomsLobby || "—"} | Pool: ${d.swimmingPoolAvailable || "—"}`,
         ],
         [
-          "Commercial & Payment Terms",
-          `Payment: ${d.paymentMethods || "—"} | Advance Window: ${d.advanceBookingPeriod || "—"} | Min Booking: ${d.minPaymentDays || "—"} | Free Rooms: ${s.complimentaryRooms} | Commission: ${s.commissionRate || "—"}`,
+          "Commercial & Room Block Terms",
+          `7-Night Flat Block: ${d.flatRoomBlock7Nights || "—"} | 1:20 Comp Ratio: ${d.complimentaryRatio1to20 || "—"} | 10% Comm: ${d.commission10PercentOffer || "—"} | Planner Pts: ${d.meetingPlannerPoints || "—"} | 8–12 Mo Online Link: ${d.advanceOnlineBooking8to12Months || "—"} | Free Rms: ${s.complimentaryRooms} | Commission: ${s.commissionRate || "—"} | Payment: ${d.paymentMethods || "—"}`,
         ],
       ];
       if (h.notes) {
@@ -2046,7 +2070,7 @@ export async function renderVenueHotelsReportPdf(
                   PdfText,
                   { style: pdfStyles.hotelDetailLine },
                   pdfSafe(
-                    `Inventory: ${s.totalBlockableRooms} Blockable (Double: ${s.doubleBlockable}, Family: ${s.familyBlockable}, Suites: ${s.suiteBlockable}) | Tariffs (Offered / Online): Room ${s.doubleOfferedInr > 0 ? pdfInr(s.doubleOfferedInr) : "-"} / ${s.doubleOnlineInr > 0 ? pdfInr(s.doubleOnlineInr) : "-"} | Family ${s.familyOfferedInr > 0 ? pdfInr(s.familyOfferedInr) : "-"} | Suite ${s.suiteOfferedInr > 0 ? pdfInr(s.suiteOfferedInr) : "-"}`
+                    `Inventory: ${s.totalBlockableRooms} Blockable (Single: ${s.singleBlockable}, Double: ${s.doubleBlockable}, Family: ${s.familyBlockable}, Suites: ${s.suiteBlockable}) | Tariffs (Offered + GST): Single ${s.singleOfferedInr > 0 ? `${pdfInr(s.singleOfferedInr)}${s.singleGstPercent ? ` + ${s.singleGstPercent}%` : ""}` : "-"} | Double ${s.doubleOfferedInr > 0 ? `${pdfInr(s.doubleOfferedInr)}${s.doubleGstPercent ? ` + ${s.doubleGstPercent}%` : ""}` : "-"} | Family ${s.familyOfferedInr > 0 ? `${pdfInr(s.familyOfferedInr)}${s.familyGstPercent ? ` + ${s.familyGstPercent}%` : ""}` : "-"} | Suite ${s.suiteOfferedInr > 0 ? `${pdfInr(s.suiteOfferedInr)}${s.suiteGstPercent ? ` + ${s.suiteGstPercent}%` : ""}` : "-"}`
                   )
                 ),
                 React.createElement(
@@ -2067,7 +2091,7 @@ export async function renderVenueHotelsReportPdf(
                   PdfText,
                   { style: pdfStyles.hotelDetailLine },
                   pdfSafe(
-                    `Terms & Contact: Free Rms: ${s.complimentaryRooms} | Commission: ${s.commissionRate || "-"} | Stay Dates: ${s.availableStayLabel} | Contact: ${[h.contactPerson, h.contactPhone].filter(Boolean).join(" / ") || "-"}`
+                    `Room Block Terms: 7-Night Flat: ${d.flatRoomBlock7Nights || "-"} | 1:20 Comp: ${d.complimentaryRatio1to20 || "-"} | 10% Comm: ${d.commission10PercentOffer || "-"} | Planner Pts: ${d.meetingPlannerPoints || "-"} | 8-12m Online: ${d.advanceOnlineBooking8to12Months || "-"} | Free Rms: ${s.complimentaryRooms} | Contact: ${[h.contactPerson, h.contactPhone].filter(Boolean).join(" / ") || "-"}`
                   )
                 )
               );

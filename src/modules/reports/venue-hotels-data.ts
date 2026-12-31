@@ -79,6 +79,7 @@ export interface ReportHotelExtraDetails {
   nearbyHotels: string;
   checkInTime: string;
   checkOutTime: string;
+  singleRoomsAvailable: string;
   doubleRoomsAvailable: string;
   familyRoomsAvailable: string;
   suitesAvailable: string;
@@ -91,6 +92,11 @@ export interface ReportHotelExtraDetails {
   restaurantAvailable: string;
   meetingRoomsLobby: string;
   swimmingPoolAvailable: string;
+  flatRoomBlock7Nights: string;
+  complimentaryRatio1to20: string;
+  commission10PercentOffer: string;
+  meetingPlannerPoints: string;
+  advanceOnlineBooking8to12Months: string;
   paymentMethods: string;
   advanceBookingPeriod: string;
   minPaymentDays: string;
@@ -178,6 +184,7 @@ export interface VenueHotelsReportData {
     totalHotels: number;
     activeHotels: number;
     totalBlockableRooms: number;
+    totalSingleBlockable: number;
     totalDoubleBlockable: number;
     totalFamilyBlockable: number;
     totalSuiteBlockable: number;
@@ -716,6 +723,7 @@ export async function getVenueHotelsReportData(
         nearbyHotels: cleanStr(r.nearbyHotels?.value),
         checkInTime: cleanStr(r.checkInTime?.value),
         checkOutTime: cleanStr(r.checkOutTime?.value),
+        singleRoomsAvailable: cleanStr(r.singleRoomsAvailable?.value),
         doubleRoomsAvailable: cleanStr(r.doubleRoomsAvailable?.value),
         familyRoomsAvailable: cleanStr(r.familyRoomsAvailable?.value),
         suitesAvailable: cleanStr(r.suitesAvailable?.value),
@@ -728,6 +736,11 @@ export async function getVenueHotelsReportData(
         restaurantAvailable: cleanStr(r.restaurantAvailable?.value),
         meetingRoomsLobby: cleanStr(r.meetingRoomsLobby?.value),
         swimmingPoolAvailable: cleanStr(r.swimmingPoolAvailable?.value),
+        flatRoomBlock7Nights: cleanStr(r.flatRoomBlock7Nights?.value),
+        complimentaryRatio1to20: cleanStr(r.complimentaryRatio1to20?.value),
+        commission10PercentOffer: cleanStr(r.commission10PercentOffer?.value),
+        meetingPlannerPoints: cleanStr(r.meetingPlannerPoints?.value),
+        advanceOnlineBooking8to12Months: cleanStr(r.advanceOnlineBooking8to12Months?.value),
         paymentMethods: cleanStr(r.paymentMethods?.value),
         advanceBookingPeriod: cleanStr(r.advanceBookingPeriod?.value),
         minPaymentDays: cleanStr(r.minPaymentDays?.value),
@@ -773,6 +786,7 @@ export async function getVenueHotelsReportData(
     totalHotels: hotels.length,
     activeHotels: activeHotels.length,
     totalBlockableRooms: activeHotels.reduce((sum, h) => sum + h.summary.totalBlockableRooms, 0),
+    totalSingleBlockable: activeHotels.reduce((sum, h) => sum + h.summary.singleBlockable, 0),
     totalDoubleBlockable: activeHotels.reduce((sum, h) => sum + h.summary.doubleBlockable, 0),
     totalFamilyBlockable: activeHotels.reduce((sum, h) => sum + h.summary.familyBlockable, 0),
     totalSuiteBlockable: activeHotels.reduce((sum, h) => sum + h.summary.suiteBlockable, 0),

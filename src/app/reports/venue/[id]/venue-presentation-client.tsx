@@ -1338,12 +1338,23 @@ export function VenuePresentationClient({
                                 <span className="font-semibold text-[#0A2E36]">
                                   Inventory &amp; Tariffs:
                                 </span>{" "}
-                                Double {s.doubleBlockable} (
-                                {s.doubleOfferedInr > 0 ? formatInr(s.doubleOfferedInr) : "—"}),
-                                Family {s.familyBlockable} (
-                                {s.familyOfferedInr > 0 ? formatInr(s.familyOfferedInr) : "—"}),
-                                Suites {s.suiteBlockable} (
-                                {s.suiteOfferedInr > 0 ? formatInr(s.suiteOfferedInr) : "—"})
+                                Single {s.singleBlockable} (
+                                {s.singleOfferedInr > 0
+                                  ? `${formatInr(s.singleOfferedInr)}${s.singleGstPercent ? ` + ${s.singleGstPercent}% GST` : ""}`
+                                  : "—"}
+                                ), Double {s.doubleBlockable} (
+                                {s.doubleOfferedInr > 0
+                                  ? `${formatInr(s.doubleOfferedInr)}${s.doubleGstPercent ? ` + ${s.doubleGstPercent}% GST` : ""}`
+                                  : "—"}
+                                ), Family {s.familyBlockable} (
+                                {s.familyOfferedInr > 0
+                                  ? `${formatInr(s.familyOfferedInr)}${s.familyGstPercent ? ` + ${s.familyGstPercent}% GST` : ""}`
+                                  : "—"}
+                                ), Suites {s.suiteBlockable} (
+                                {s.suiteOfferedInr > 0
+                                  ? `${formatInr(s.suiteOfferedInr)}${s.suiteGstPercent ? ` + ${s.suiteGstPercent}% GST` : ""}`
+                                  : "—"}
+                                )
                               </div>
                               <div>
                                 <span className="font-semibold text-[#0A2E36]">
@@ -1373,10 +1384,13 @@ export function VenuePresentationClient({
                               </div>
                               <div>
                                 <span className="font-semibold text-[#0A2E36]">
-                                  Commercial Terms:
+                                  Commercial &amp; Room Block Terms:
                                 </span>{" "}
-                                Commission: {s.commissionRate || "—"} • Advance:{" "}
-                                {d.advanceBookingPeriod || "—"} • Stay Dates:{" "}
+                                7-Night Flat Block: {d.flatRoomBlock7Nights || "—"} • 1:20 Comp:{" "}
+                                {d.complimentaryRatio1to20 || "—"} • 10% Comm:{" "}
+                                {d.commission10PercentOffer || "—"} • Planner Pts:{" "}
+                                {d.meetingPlannerPoints || "—"} • 8–12m Online Link:{" "}
+                                {d.advanceOnlineBooking8to12Months || "—"} • Stay Dates:{" "}
                                 {s.availableStayLabel}
                               </div>
                               {(h.contactPerson || h.contactPhone || h.contactEmail) && (
