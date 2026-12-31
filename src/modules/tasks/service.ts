@@ -681,6 +681,111 @@ export async function editTaskComment(
   return { id: existing.id, taskId: existing.taskId };
 }
 
+export async function editTask(
+  actor: AuthenticatedActor,
+  input: {
+    taskId: string;
+    title: string;
+    description?: string;
+    surveyId?: string | null;
+    priority: PriorityLevel;
+    dueDate: Date | null;
+    confidentiality: ConfidentialityLevel;
+  },
+  meta: RequestMetadata
+): Promise<{ id: string; previousSurveyId: string | null; nextSurveyId: string | null }> {
+  const existing = await assertCanAccessTask(actor, input.taskId, "edit");
+
+  if (existing.status === "COMPLETED") {
+    throw new DomainConflictError(
+      "Completed tasks cannot be edited directly. Reopen the task first."
+    );
+  }
+
+  const nextSurveyId = input.surveyId ? input.surveyId : null;
+  if (nextSurveyId && nextSurveyId !== existing.surveyId) {
+    await assertCanAccessSurvey(actor, nextSurveyId, "view");
+  }
+
+  const nextDescription = input.description?.trim() ? input.description.trim() : null;
+  const oldDueStr = existing.dueDate ? existing.dueDate.toISOString().slice(0, 10) : "Unscheduled";
+  const newDueStr = input.dueDate ? input.dueDate.toISOString().slice(0, 10) : "Unscheduled";
+
+  const changedFields: string[] = [];
+  if (existing.title !== input.title) changedFields.push("Title");
+  if ((existing.description ?? null) !== nextDescription) changedFields.push("Description");
+  if (existing.priority !== input.priority) {
+    changedFields.push(`Priority (${existing.priority} → ${input.priority})`);
+  }
+  if (oldDueStr !== newDueStr) {
+    changedFields.push(`Due Date (${oldDueStr} → ${newDueStr})`);
+  }
+  if ((existing.surveyId ?? null) !== nextSurveyId) changedFields.push("Linked Venue");
+  if (existing.confidentiality !== input.confidentiality) {
+    changedFields.push(`Visibility (${existing.confidentiality} → ${input.confidentiality})`);
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.task.update({
+      where: { id: existing.id },
+      data: {
+        title: input.title,
+        description: nextDescription,
+        surveyId: nextSurveyId,
+        priority: input.priority,
+        dueDate: input.dueDate,
+        confidentiality: input.confidentiality,
+      },
+    });
+
+    if (changedFields.length > 0) {
+      await tx.taskUpdate.create({
+        data: {
+          taskId: existing.id,
+          authorId: actor.userId,
+          previousStatus: existing.status,
+          newStatus: existing.status,
+          summary: `Edited task details: ${changedFields.join(", ")}`,
+        },
+      });
+    }
+
+    await recordActivityLog(
+      {
+        userId: actor.userId,
+        action: "TASK_EDITED",
+        entityType: "Task",
+        entityId: existing.id,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        previousValue: {
+          title: existing.title,
+          description: existing.description,
+          priority: existing.priority,
+          dueDate: oldDueStr,
+          surveyId: existing.surveyId,
+          confidentiality: existing.confidentiality,
+        },
+        newValue: {
+          title: input.title,
+          description: nextDescription,
+          priority: input.priority,
+          dueDate: newDueStr,
+          surveyId: nextSurveyId,
+          confidentiality: input.confidentiality,
+        },
+      },
+      tx
+    );
+  });
+
+  return {
+    id: existing.id,
+    previousSurveyId: existing.surveyId,
+    nextSurveyId,
+  };
+}
+
 export async function reassignTask(
   actor: AuthenticatedActor,
   input: {

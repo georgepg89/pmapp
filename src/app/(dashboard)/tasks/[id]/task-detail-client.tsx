@@ -12,6 +12,7 @@ import { formatDateTimeIST } from "@/lib/utils";
 import {
   addTaskCommentAction,
   deleteTaskAction,
+  editTaskAction,
   editTaskCommentAction,
   postTaskUpdateAction,
   reassignTaskAction,
@@ -23,6 +24,7 @@ export function TaskDetailClient({
   permissions,
   teamMembers = [],
   assignableUsers = [],
+  surveys = [],
   canEdit = false,
   canReassign = false,
   canReopen = false,
@@ -62,6 +64,7 @@ export function TaskDetailClient({
   permissions: string[];
   teamMembers?: Array<{ id: string; fullName: string; roleLabel: string }>;
   assignableUsers?: Array<{ id: string; fullName: string; roleLabel: string }>;
+  surveys?: Array<{ id: string; referenceNo: string; title: string }>;
   canEdit?: boolean;
   canReassign?: boolean;
   canReopen?: boolean;
@@ -90,9 +93,56 @@ export function TaskDetailClient({
   );
   const [reassignNote, setReassignNote] = React.useState("");
   const [savingReassign, setSavingReassign] = React.useState(false);
+  const [showEditTask, setShowEditTask] = React.useState(false);
+  const [editTitle, setEditTitle] = React.useState(task.title);
+  const [editDescription, setEditDescription] = React.useState(task.description ?? "");
+  const [editPriority, setEditPriority] = React.useState(task.priority);
+  const [editDueDate, setEditDueDate] = React.useState(() =>
+    task.dueDate ? task.dueDate.slice(0, 10) : ""
+  );
+  const [editSurveyId, setEditSurveyId] = React.useState(task.survey?.id ?? "");
+  const [editConfidentiality, setEditConfidentiality] = React.useState(task.confidentiality);
+  const [savingTaskEdit, setSavingTaskEdit] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
+
+  function openEditTaskForm() {
+    setEditTitle(task.title);
+    setEditDescription(task.description ?? "");
+    setEditPriority(task.priority);
+    setEditDueDate(task.dueDate ? task.dueDate.slice(0, 10) : "");
+    setEditSurveyId(task.survey?.id ?? "");
+    setEditConfidentiality(task.confidentiality);
+    setShowEditTask((v) => !v);
+  }
+
+  async function handleSaveTaskEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTitle.trim()) {
+      setFeedback({ type: "err", text: "Task title cannot be empty." });
+      return;
+    }
+    setSavingTaskEdit(true);
+    setFeedback(null);
+    const res = await editTaskAction({
+      taskId: task.id,
+      title: editTitle.trim(),
+      description: editDescription.trim(),
+      priority: editPriority,
+      dueDate: editDueDate || null,
+      surveyId: editSurveyId || null,
+      confidentiality: editConfidentiality,
+    });
+    setSavingTaskEdit(false);
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error.message });
+      return;
+    }
+    setShowEditTask(false);
+    setFeedback({ type: "ok", text: "✓ Task details updated." });
+    router.refresh();
+  }
 
   async function handleReassign(e: React.FormEvent) {
     e.preventDefault();
@@ -280,10 +330,128 @@ export function TaskDetailClient({
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Task Progress & Status</CardTitle>
-            <CardDescription>
-              {task.description ?? "No description provided."}
-            </CardDescription>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <CardTitle>Task Progress &amp; Status</CardTitle>
+              {canEdit && task.status !== "COMPLETED" && (
+                <button
+                  type="button"
+                  onClick={openEditTaskForm}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-primary hover:bg-accent"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  {showEditTask ? "Cancel Edit" : "Edit Task"}
+                </button>
+              )}
+            </div>
+            {showEditTask && canEdit && task.status !== "COMPLETED" ? (
+              <form
+                onSubmit={handleSaveTaskEdit}
+                className="mt-3 space-y-3 rounded-md border border-border bg-muted/30 p-3"
+              >
+                <div className="text-xs font-semibold text-foreground">Edit Task Details</div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-muted-foreground">
+                    Task Title *
+                  </label>
+                  <Input
+                    required
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    placeholder="Task title"
+                    className="h-9 bg-card text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-muted-foreground">
+                    Task Description / Instructions
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    placeholder="Describe task details and instructions..."
+                    className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground"
+                  />
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-muted-foreground">
+                      Priority
+                    </label>
+                    <select
+                      value={editPriority}
+                      onChange={(e) => setEditPriority(e.target.value)}
+                      className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-xs"
+                    >
+                      <option value="LOW">Low</option>
+                      <option value="MEDIUM">Medium</option>
+                      <option value="HIGH">High</option>
+                      <option value="CRITICAL">Critical</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-muted-foreground">
+                      Due Date
+                    </label>
+                    <Input
+                      type="date"
+                      value={editDueDate}
+                      onChange={(e) => setEditDueDate(e.target.value)}
+                      className="h-9 bg-card text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-muted-foreground">
+                      Linked Venue (optional)
+                    </label>
+                    <select
+                      value={editSurveyId}
+                      onChange={(e) => setEditSurveyId(e.target.value)}
+                      className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-xs"
+                    >
+                      <option value="">No Venue Linked (General)</option>
+                      {surveys.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.referenceNo} — {s.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-muted-foreground">
+                      Visibility
+                    </label>
+                    <select
+                      value={editConfidentiality}
+                      onChange={(e) => setEditConfidentiality(e.target.value)}
+                      className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-xs"
+                    >
+                      <option value="GENERAL">General (All Team)</option>
+                      <option value="INTERNAL">Internal (All Team)</option>
+                      <option value="CONFIDENTIAL">Confidential (Assigned &amp; Admins Only)</option>
+                      <option value="HIGHLY_CONFIDENTIAL">Highly Confidential</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Button type="submit" size="sm" disabled={savingTaskEdit}>
+                    {savingTaskEdit ? "Saving..." : "Save Changes"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowEditTask(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <CardDescription className="whitespace-pre-wrap">
+                {task.description ?? "No description provided."}
+              </CardDescription>
+            )}
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

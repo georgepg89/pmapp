@@ -13,6 +13,7 @@ import {
   addTaskCommentSchema,
   createTaskSchema,
   editTaskCommentSchema,
+  editTaskSchema,
   postTaskUpdateSchema,
   reassignTaskSchema,
   reopenTaskSchema,
@@ -22,6 +23,7 @@ import {
   archiveTask,
   createTask,
   deleteTask,
+  editTask,
   editTaskComment,
   postTaskUpdate,
   reassignTask,
@@ -97,6 +99,40 @@ export async function editTaskCommentAction(
     const parsed = editTaskCommentSchema.parse(raw);
     const updated = await editTaskComment(actor, parsed, await getMeta());
     revalidatePath(`/tasks/${updated.taskId}`);
+    return actionSuccess({ id: updated.id });
+  } catch (err) {
+    return mapErrorToActionResult(err);
+  }
+}
+
+export async function editTaskAction(
+  raw: unknown
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const actor = await requireSession();
+    const parsed = editTaskSchema.parse(raw);
+    const updated = await editTask(
+      actor,
+      {
+        taskId: parsed.taskId,
+        title: parsed.title,
+        description: parsed.description,
+        surveyId: parsed.surveyId || null,
+        priority: parsed.priority,
+        dueDate: parsed.dueDate,
+        confidentiality: parsed.confidentiality,
+      },
+      await getMeta()
+    );
+    revalidatePath("/tasks");
+    revalidatePath("/my-tasks");
+    revalidatePath(`/tasks/${parsed.taskId}`);
+    revalidatePath("/schedule");
+    revalidatePath("/");
+    if (updated.previousSurveyId) revalidatePath(`/surveys/${updated.previousSurveyId}`);
+    if (updated.nextSurveyId && updated.nextSurveyId !== updated.previousSurveyId) {
+      revalidatePath(`/surveys/${updated.nextSurveyId}`);
+    }
     return actionSuccess({ id: updated.id });
   } catch (err) {
     return mapErrorToActionResult(err);

@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/auth/session";
 import { hasPermission, hasRole } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
 import { isAdminOnlyAccount } from "@/modules/schedule/service";
+import { listSurveys } from "@/modules/surveys/service";
 import {
   canActorDeleteTask,
   canActorReopenTask,
@@ -19,7 +20,7 @@ export default async function TaskDetailPage({
   const { id } = await params;
 
   try {
-    const [task, allActiveUsers] = await Promise.all([
+    const [task, allActiveUsers, availableSurveys] = await Promise.all([
       getTaskDetail(actor, id),
       prisma.user.findMany({
         where: { isActive: true },
@@ -30,6 +31,7 @@ export default async function TaskDetailPage({
           rolesAssigned: { include: { role: { select: { code: true, name: true } } } },
         },
       }),
+      hasPermission(actor, "survey:view") ? listSurveys(actor) : Promise.resolve([]),
     ]);
     const teamMembers = allActiveUsers.filter((m) => m.id !== actor.userId);
     const assignableUsers = allActiveUsers.filter((m) => !isAdminOnlyAccount(m));
@@ -54,6 +56,11 @@ export default async function TaskDetailPage({
           id: m.id,
           fullName: m.fullName,
           roleLabel: m.rolesAssigned.map((r) => r.role.name).join(", "),
+        }))}
+        surveys={availableSurveys.map((s) => ({
+          id: s.id,
+          referenceNo: s.referenceNo,
+          title: s.title,
         }))}
         task={{
           id: task.id,
