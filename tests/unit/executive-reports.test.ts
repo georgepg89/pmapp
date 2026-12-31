@@ -204,6 +204,7 @@ const SAMPLE_VENUE_REPORT: VenueHotelsReportData = {
         commission10PercentOffer: "Yes",
         meetingPlannerPoints: "Yes",
         advanceOnlineBooking8to12Months: "Yes",
+        dateWindowPreferences: "1st: 2028-01-12 to 2028-01-19",
         paymentMethods: "Credit Card, Bank Transfer / NEFT, GPay / UPI",
         advanceBookingPeriod: "More than 12 Months",
         minPaymentDays: "25%–50% Token Advance (Note terms in comments)",

@@ -97,6 +97,7 @@ export interface ReportHotelExtraDetails {
   commission10PercentOffer: string;
   meetingPlannerPoints: string;
   advanceOnlineBooking8to12Months: string;
+  dateWindowPreferences: string;
   paymentMethods: string;
   advanceBookingPeriod: string;
   minPaymentDays: string;
@@ -741,6 +742,14 @@ export async function getVenueHotelsReportData(
         commission10PercentOffer: cleanStr(r.commission10PercentOffer?.value),
         meetingPlannerPoints: cleanStr(r.meetingPlannerPoints?.value),
         advanceOnlineBooking8to12Months: cleanStr(r.advanceOnlineBooking8to12Months?.value),
+        dateWindowPreferences: [
+          cleanStr(r.dateWindowOption1?.value) ? `1st: ${cleanStr(r.dateWindowOption1?.value)}` : "",
+          cleanStr(r.dateWindowOption2?.value) ? `2nd: ${cleanStr(r.dateWindowOption2?.value)}` : "",
+          cleanStr(r.dateWindowOption3?.value) ? `3rd: ${cleanStr(r.dateWindowOption3?.value)}` : "",
+          cleanStr(r.dateWindowOption4?.value) ? `4th: ${cleanStr(r.dateWindowOption4?.value)}` : "",
+        ]
+          .filter(Boolean)
+          .join(" | "),
         paymentMethods: cleanStr(r.paymentMethods?.value),
         advanceBookingPeriod: cleanStr(r.advanceBookingPeriod?.value),
         minPaymentDays: cleanStr(r.minPaymentDays?.value),

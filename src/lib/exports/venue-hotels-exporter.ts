@@ -1207,7 +1207,7 @@ export async function renderVenueHotelsReportDocx(
       const hotelProfileRows: Array<[string, string]> = [
         ["Address & Transport", `${h.address} | Transport: ${h.distanceToThisVenue.transportMode}${h.distanceToThisVenue.comment ? ` (${h.distanceToThisVenue.comment})` : ""}`],
         ["Contact & Decision-Maker", [h.contactPerson, h.contactPhone, h.contactEmail, d.decisionMakerStatus].filter(Boolean).join(" • ") || "—"],
-        ["Available Stay Dates", s.availableStayLabel],
+        ["Available Stay Dates & Ranked Windows", [s.availableStayLabel !== "—" ? s.availableStayLabel : "", d.dateWindowPreferences].filter(Boolean).join("  |  ") || "—"],
         ["Check-In / Check-Out", `Check-In: ${d.checkInTime || "—"}   |   Check-Out: ${d.checkOutTime || "—"}`],
         [
           "Room Inventory & Tariffs",
@@ -2091,7 +2091,7 @@ export async function renderVenueHotelsReportPdf(
                   PdfText,
                   { style: pdfStyles.hotelDetailLine },
                   pdfSafe(
-                    `Room Block Terms: 7-Night Flat: ${d.flatRoomBlock7Nights || "-"} | 1:20 Comp: ${d.complimentaryRatio1to20 || "-"} | 10% Comm: ${d.commission10PercentOffer || "-"} | Planner Pts: ${d.meetingPlannerPoints || "-"} | 8-12m Online: ${d.advanceOnlineBooking8to12Months || "-"} | Free Rms: ${s.complimentaryRooms} | Contact: ${[h.contactPerson, h.contactPhone].filter(Boolean).join(" / ") || "-"}`
+                    `Room Block Terms: 7-Night Flat: ${d.flatRoomBlock7Nights || "-"} | 1:20 Comp: ${d.complimentaryRatio1to20 || "-"} | 10% Comm: ${d.commission10PercentOffer || "-"} | Planner Pts: ${d.meetingPlannerPoints || "-"} | 8-12m Online: ${d.advanceOnlineBooking8to12Months || "-"}${d.dateWindowPreferences ? ` | Date Prefs: ${d.dateWindowPreferences}` : ""} | Contact: ${[h.contactPerson, h.contactPhone].filter(Boolean).join(" / ") || "-"}`
                   )
                 )
               );

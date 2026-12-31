@@ -90,14 +90,6 @@ function yesNoLine(choice: "Yes" | "No" | ""): string {
   return `${yesBox} Yes     ${noBox} No`;
 }
 
-function hotelTypeLine(category: string): string {
-  const std = category === "BUDGET" ? "☑" : "☐";
-  const s3 = category === "THREE_STAR" ? "☑" : "☐";
-  const s4 = category === "FOUR_STAR" ? "☑" : "☐";
-  const s5 = category === "FIVE_STAR" ? "☑" : "☐";
-  return `${std} Standard   ${s3} 3-star   ${s4} 4-star   ${s5} 5-star`;
-}
-
 function sectionHeading(title: string, highlightPrefix?: string, titleSuffix?: string): Paragraph {
   const runs: TextRun[] = [
     new TextRun({ text: title, bold: true, size: 23, color: NAVY, font: "Calibri" }),
@@ -286,25 +278,47 @@ export async function GET(
     const plannerPts = parseYesNo(r.meetingPlannerPoints);
     const advBooking = parseYesNo(r.advanceOnlineBooking8to12Months);
 
+    const checkInVal = answerText(r.checkInTime);
+    const checkInFlex =
+      answerText(r.checkInFlexible) ||
+      (checkInVal.toLowerCase().includes("flexible")
+        ? "Yes"
+        : checkInVal.toLowerCase().includes("strict")
+          ? "No"
+          : "");
+    const checkOutVal = answerText(r.checkOutTime);
+    const checkOutFlex =
+      answerText(r.checkOutFlexible) ||
+      (checkOutVal.toLowerCase().includes("flexible")
+        ? "Yes"
+        : checkOutVal.toLowerCase().includes("strict")
+          ? "No"
+          : "");
+
+    const dateOpt1 = answerText(r.dateWindowOption1);
+    const dateOpt2 = answerText(r.dateWindowOption2);
+    const dateOpt3 = answerText(r.dateWindowOption3);
+    const dateOpt4 = answerText(r.dateWindowOption4);
+
     const additionalComments =
       answerText(r.hotelQuestionnaireComments) || (hotel.notes ?? "").trim();
 
     const children: (Paragraph | Table)[] = [
       new Paragraph({
-        alignment: AlignmentType.CENTER,
+        alignment: AlignmentType.LEFT,
         spacing: { before: 0, after: 60 },
         children: [
           new TextRun({
-            text: "JW Event Room Block Questionnaire for Hotel",
+            text: "Hotel RFP & Room Block Questionnaire Template",
             bold: true,
             size: 30,
-            color: NAVY,
+            color: "0F172A",
             font: "Calibri",
           }),
         ],
       }),
       new Paragraph({
-        alignment: AlignmentType.CENTER,
+        alignment: AlignmentType.LEFT,
         spacing: { before: 0, after: 140 },
         children: [
           new TextRun({
@@ -331,7 +345,6 @@ export async function GET(
           qaTableRow("Name of the hotel", hotel.name, { boldAnswer: true }),
           qaTableRow("Address / location", hotel.address, { boldAnswer: true }),
           qaTableRow("Hotel type", categoryLabel, {
-            questionSubline: hotelTypeLine(hotel.category),
             boldAnswer: true,
           }),
           ...(contactText ? [qaTableRow("Contact person / details", contactText)] : []),
@@ -339,16 +352,18 @@ export async function GET(
       }),
 
       // 2. Check-In, Check-Out and Room Inventory (7-Night Min. / Flat Room Block)
-      sectionHeading(
-        "2. Check-In, Check-Out and Room Inventory (",
-        "7-Night Min.",
-        " / Flat Room Block)"
-      ),
+      sectionHeading("2. Check-In, Check-Out and Room Inventory (7-Night Min. / Flat Room Block)"),
       new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
         rows: [
-          qaTableRow("What is the check-in time? Is it flexible?", answerText(r.checkInTime)),
-          qaTableRow("What is the check-out time? Is it flexible?", answerText(r.checkOutTime)),
+          qaTableRow(
+            "What is the check-in time? Is it flexible?",
+            `Check-in time: ${checkInVal || "______________"}\nFlexible?: ${checkInFlex || "Select Yes / No"}`
+          ),
+          qaTableRow(
+            "What is the check-out time? Is it flexible?",
+            `Check-out time: ${checkOutVal || "______________"}\nFlexible?: ${checkOutFlex || "Select Yes / No"}`
+          ),
           qaTableRow(
             "How many rooms are available in total?",
             answerText(r.totalRoomsAvailable) || (hotel.totalRooms > 0 ? String(hotel.totalRooms) : "")
@@ -414,7 +429,7 @@ export async function GET(
           }),
           qaTableRow(
             "Is complimentary daily breakfast included for every delegate? If yes, specify the type.",
-            breakfast.details,
+            `Breakfast type (if Yes): ${breakfast.details || "____________________"}`,
             { checkboxLine: yesNoLine(breakfast.choice) }
           ),
           qaTableRow(
@@ -468,6 +483,89 @@ export async function GET(
             advBooking.details,
             { checkboxLine: yesNoLine(advBooking.choice) }
           ),
+        ],
+      }),
+
+      // Date Window Preference Ranking
+      new Paragraph({
+        spacing: { before: 220, after: 80 },
+        keepNext: true,
+        children: [
+          new TextRun({
+            text: "Date Window Preference Ranking (Select from Pick List — Option 1 = Highest Inventory / Lowest Price):",
+            bold: true,
+            size: 20,
+            color: NAVY,
+            font: "Calibri",
+          }),
+        ],
+      }),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            children: [
+              new TableCell({
+                width: { size: 52, type: WidthType.PERCENTAGE },
+                shading: { fill: NAVY, type: ShadingType.CLEAR },
+                margins: { top: 85, bottom: 85, left: 110, right: 110 },
+                borders: CELL_BORDERS,
+                children: [
+                  new Paragraph({
+                    children: [
+                      new TextRun({
+                        text: "Preference Rank (Highest Inventory / Lowest Price)",
+                        bold: true,
+                        size: 19,
+                        color: "FFFFFF",
+                        font: "Calibri",
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+              new TableCell({
+                width: { size: 48, type: WidthType.PERCENTAGE },
+                shading: { fill: NAVY, type: ShadingType.CLEAR },
+                margins: { top: 85, bottom: 85, left: 110, right: 110 },
+                borders: CELL_BORDERS,
+                children: [
+                  new Paragraph({
+                    children: [
+                      new TextRun({
+                        text: "Selected Date Window (Pick List)",
+                        bold: true,
+                        size: 19,
+                        color: "FFFFFF",
+                        font: "Calibri",
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+            ],
+          }),
+          qaTableRow(
+            "Option 1 (1st Choice — Highest Inventory / Lowest Price)",
+            dateOpt1 || "Select Date Window...",
+            { boldAnswer: Boolean(dateOpt1) }
+          ),
+          qaTableRow("Option 2 (2nd Choice)", dateOpt2 || "Select Date Window...", {
+            boldAnswer: Boolean(dateOpt2),
+          }),
+          qaTableRow("Option 3 (3rd Choice)", dateOpt3 || "Select Date Window...", {
+            boldAnswer: Boolean(dateOpt3),
+          }),
+          qaTableRow("Option 4 (4th Choice)", dateOpt4 || "Select Date Window...", {
+            boldAnswer: Boolean(dateOpt4),
+          }),
+        ],
+      }),
+
+      new Paragraph({ spacing: { before: 160, after: 0 } }),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
           qaTableRow(
             "Any additional comments, group rates, or incentives you wish to add?",
             additionalComments

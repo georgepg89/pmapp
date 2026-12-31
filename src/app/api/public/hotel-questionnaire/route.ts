@@ -36,7 +36,9 @@ const hotelQuestionnaireSchema = z.object({
 
   // 2. Check-In, Check-Out and Room Inventory (7-Night Min. / Flat Room Block)
   checkInTime: z.string().trim().max(300).default(""),
+  checkInFlexible: z.enum(["", "Yes", "No"]).default(""),
   checkOutTime: z.string().trim().max(300).default(""),
+  checkOutFlexible: z.enum(["", "Yes", "No"]).default(""),
   totalRoomsAvailable: z.string().trim().max(100).default(""),
   totalRoomsNotes: z.string().trim().max(300).default(""),
 
@@ -82,6 +84,12 @@ const hotelQuestionnaireSchema = z.object({
   commission10PercentOffer: yesNoFieldSchema,
   meetingPlannerPoints: yesNoFieldSchema,
   advanceOnlineBooking8to12Months: yesNoFieldSchema,
+
+  // Date Window Preference Ranking
+  dateWindowOption1: z.string().trim().max(200).default(""),
+  dateWindowOption2: z.string().trim().max(200).default(""),
+  dateWindowOption3: z.string().trim().max(200).default(""),
+  dateWindowOption4: z.string().trim().max(200).default(""),
 
   additionalComments: z.string().trim().max(3000).default(""),
 });
@@ -211,9 +219,30 @@ export async function POST(req: NextRequest) {
       mergeAnswer(mergedResponses, "contactPersonName", input.contactPerson || contactLine, contactLine);
     }
 
-    // Check-in / Check-out
-    mergeAnswer(mergedResponses, "checkInTime", input.checkInTime);
-    mergeAnswer(mergedResponses, "checkOutTime", input.checkOutTime);
+    // Check-in / Check-out (with separate Flexible Yes/No)
+    const checkInDisplay =
+      input.checkInTime && input.checkInFlexible
+        ? `${input.checkInTime} — ${input.checkInFlexible === "Yes" ? "Flexible" : "Strict"}`
+        : input.checkInTime || (input.checkInFlexible ? `Flexible: ${input.checkInFlexible}` : "");
+    mergeAnswer(
+      mergedResponses,
+      "checkInTime",
+      checkInDisplay,
+      input.checkInFlexible ? `Flexible: ${input.checkInFlexible}` : ""
+    );
+    mergeAnswer(mergedResponses, "checkInFlexible", input.checkInFlexible);
+
+    const checkOutDisplay =
+      input.checkOutTime && input.checkOutFlexible
+        ? `${input.checkOutTime} — ${input.checkOutFlexible === "Yes" ? "Flexible" : "Strict"}`
+        : input.checkOutTime || (input.checkOutFlexible ? `Flexible: ${input.checkOutFlexible}` : "");
+    mergeAnswer(
+      mergedResponses,
+      "checkOutTime",
+      checkOutDisplay,
+      input.checkOutFlexible ? `Flexible: ${input.checkOutFlexible}` : ""
+    );
+    mergeAnswer(mergedResponses, "checkOutFlexible", input.checkOutFlexible);
 
     // Room Inventory + Rates & GST %
     mergeAnswer(mergedResponses, "totalRoomsAvailable", input.totalRoomsAvailable, input.totalRoomsNotes);
@@ -398,6 +427,21 @@ export async function POST(req: NextRequest) {
       !mergedResponses.advanceBookingPeriod?.value
     ) {
       mergeAnswer(mergedResponses, "advanceBookingPeriod", "6–12 Months");
+    }
+
+    // Date Window Preference Ranking (Options 1 - 4)
+    mergeAnswer(mergedResponses, "dateWindowOption1", input.dateWindowOption1);
+    mergeAnswer(mergedResponses, "dateWindowOption2", input.dateWindowOption2);
+    mergeAnswer(mergedResponses, "dateWindowOption3", input.dateWindowOption3);
+    mergeAnswer(mergedResponses, "dateWindowOption4", input.dateWindowOption4);
+    const rankedWindows = [
+      input.dateWindowOption1 ? `1st: ${input.dateWindowOption1}` : "",
+      input.dateWindowOption2 ? `2nd: ${input.dateWindowOption2}` : "",
+      input.dateWindowOption3 ? `3rd: ${input.dateWindowOption3}` : "",
+      input.dateWindowOption4 ? `4th: ${input.dateWindowOption4}` : "",
+    ].filter(Boolean);
+    if (rankedWindows.length > 0 && !mergedResponses.availableStayDates?.comment) {
+      mergeAnswer(mergedResponses, "availableStayDates", "", `Ranked Windows: ${rankedWindows.join(" | ")}`);
     }
 
     if (input.additionalComments) {

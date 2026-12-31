@@ -1392,6 +1392,7 @@ export function VenuePresentationClient({
                                 {d.meetingPlannerPoints || "—"} • 8–12m Online Link:{" "}
                                 {d.advanceOnlineBooking8to12Months || "—"} • Stay Dates:{" "}
                                 {s.availableStayLabel}
+                                {d.dateWindowPreferences ? ` • Ranked Dates: ${d.dateWindowPreferences}` : ""}
                               </div>
                               {(h.contactPerson || h.contactPhone || h.contactEmail) && (
                                 <div>

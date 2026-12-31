@@ -11,6 +11,14 @@ interface YesNoAnswer {
   details: string;
 }
 
+interface DateWindowRankState {
+  selected: string;
+  customFrom: string;
+  customTo: string;
+}
+
+const CUSTOM_WINDOW_VALUE = "__CUSTOM__";
+
 const HOTEL_TYPE_CHOICES = [
   { code: "BUDGET", label: "Standard" },
   { code: "THREE_STAR", label: "3-star" },
@@ -18,9 +26,27 @@ const HOTEL_TYPE_CHOICES = [
   { code: "FIVE_STAR", label: "5-star" },
 ] as const;
 
+const RANK_LABELS = [
+  "Option 1 (1st Choice — Highest Inventory / Lowest Price)",
+  "Option 2 (2nd Choice)",
+  "Option 3 (3rd Choice)",
+  "Option 4 (4th Choice)",
+] as const;
+
+function resolveRankValue(rank: DateWindowRankState): string {
+  if (rank.selected === CUSTOM_WINDOW_VALUE) {
+    const f = rank.customFrom.trim();
+    const t = rank.customTo.trim();
+    if (f && t) return `${f} to ${t}`;
+    return f || t;
+  }
+  return rank.selected.trim();
+}
+
 export function HotelQuestionnaireClient({
   prefill,
   invalidLink,
+  dateWindowOptions = [],
 }: {
   prefill: {
     hotelId: string;
@@ -30,13 +56,14 @@ export function HotelQuestionnaireClient({
     hotelType: "BUDGET" | "THREE_STAR" | "FOUR_STAR" | "FIVE_STAR";
   } | null;
   invalidLink: boolean;
+  dateWindowOptions?: string[];
 }) {
   // 1. Hotel Details
   const [hotelName, setHotelName] = React.useState(prefill?.hotelName ?? "");
   const [address, setAddress] = React.useState(prefill?.address ?? "");
   const [hotelType, setHotelType] = React.useState<
-    "BUDGET" | "THREE_STAR" | "FOUR_STAR" | "FIVE_STAR"
-  >(prefill?.hotelType ?? "FOUR_STAR");
+    "" | "BUDGET" | "THREE_STAR" | "FOUR_STAR" | "FIVE_STAR"
+  >(prefill?.hotelType ?? "");
   const [hotelTypeNotes, setHotelTypeNotes] = React.useState("");
   const [contactPerson, setContactPerson] = React.useState("");
   const [contactPhone, setContactPhone] = React.useState("");
@@ -44,7 +71,9 @@ export function HotelQuestionnaireClient({
 
   // 2. Check-In, Check-Out & Room Inventory (7-Night Min. / Flat Room Block)
   const [checkInTime, setCheckInTime] = React.useState("");
+  const [checkInFlexible, setCheckInFlexible] = React.useState<"" | "Yes" | "No">("");
   const [checkOutTime, setCheckOutTime] = React.useState("");
+  const [checkOutFlexible, setCheckOutFlexible] = React.useState<"" | "Yes" | "No">("");
   const [totalRoomsAvailable, setTotalRoomsAvailable] = React.useState("");
   const [totalRoomsNotes, setTotalRoomsNotes] = React.useState("");
 
@@ -125,12 +154,26 @@ export function HotelQuestionnaireClient({
       details: "",
     });
 
+  // Date Window Preference Ranking (Options 1 - 4)
+  const [dateRanks, setDateRanks] = React.useState<DateWindowRankState[]>([
+    { selected: "", customFrom: "", customTo: "" },
+    { selected: "", customFrom: "", customTo: "" },
+    { selected: "", customFrom: "", customTo: "" },
+    { selected: "", customFrom: "", customTo: "" },
+  ]);
+
   const [additionalComments, setAdditionalComments] = React.useState("");
   const [website, setWebsite] = React.useState(""); // honeypot
 
   const [submitting, setSubmitting] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [submittedHotelName, setSubmittedHotelName] = React.useState<string | null>(null);
+
+  function updateRank(index: number, patch: Partial<DateWindowRankState>) {
+    setDateRanks((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item))
+    );
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -156,13 +199,15 @@ export function HotelQuestionnaireClient({
           website,
           hotelName,
           address,
-          hotelType,
+          hotelType: hotelType || "FOUR_STAR",
           hotelTypeNotes,
           contactPerson,
           contactPhone,
           contactEmail,
           checkInTime,
+          checkInFlexible,
           checkOutTime,
+          checkOutFlexible,
           totalRoomsAvailable,
           totalRoomsNotes,
           singleRoomsAvailable,
@@ -200,6 +245,10 @@ export function HotelQuestionnaireClient({
           commission10PercentOffer,
           meetingPlannerPoints,
           advanceOnlineBooking8to12Months,
+          dateWindowOption1: resolveRankValue(dateRanks[0] ?? { selected: "", customFrom: "", customTo: "" }),
+          dateWindowOption2: resolveRankValue(dateRanks[1] ?? { selected: "", customFrom: "", customTo: "" }),
+          dateWindowOption3: resolveRankValue(dateRanks[2] ?? { selected: "", customFrom: "", customTo: "" }),
+          dateWindowOption4: resolveRankValue(dateRanks[3] ?? { selected: "", customFrom: "", customTo: "" }),
           additionalComments,
         }),
       });
@@ -250,7 +299,7 @@ export function HotelQuestionnaireClient({
               Thank You! Questionnaire Submitted
             </CardTitle>
             <CardDescription className="text-sm">
-              We have received the room block details for{" "}
+              We have received the RFP &amp; Room Block details for{" "}
               <strong className="text-foreground">{submittedHotelName}</strong>. Our Rooming
               Coordination team has been notified and will review your response shortly.
             </CardDescription>
@@ -274,12 +323,12 @@ export function HotelQuestionnaireClient({
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                JW Event Room Block Questionnaire for Hotel
+                Hotel RFP &amp; Room Block Questionnaire
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                Please fill in the room inventory, per-night rates &amp; GST %, facilities, and
-                room block terms below, then click <strong>Submit Questionnaire</strong>. Ranges
-                (e.g. 100-120) and brief notes are welcome.
+                Please fill in the room inventory, per-night rates &amp; GST %, facilities, room
+                block terms, and date window preference ranking below, then click{" "}
+                <strong>Submit Questionnaire</strong>.
               </p>
             </div>
           </div>
@@ -306,7 +355,7 @@ export function HotelQuestionnaireClient({
           {/* SECTION 1: HOTEL DETAILS */}
           <Card className="bg-white shadow-sm">
             <CardHeader className="border-b border-slate-100 pb-3">
-              <CardTitle className="text-base font-bold text-[#0A2E36]">
+              <CardTitle className="text-base font-bold text-[#1E3A8A]">
                 1. Hotel Details
               </CardTitle>
             </CardHeader>
@@ -339,32 +388,30 @@ export function HotelQuestionnaireClient({
 
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-slate-800">Hotel type</label>
-                <div className="flex flex-wrap gap-2">
-                  {HOTEL_TYPE_CHOICES.map((opt) => {
-                    const selected = hotelType === opt.code;
-                    return (
-                      <button
-                        key={opt.code}
-                        type="button"
-                        onClick={() => setHotelType(opt.code)}
-                        className={`inline-flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-sm font-medium transition-colors ${
-                          selected
-                            ? "border-[#0A2E36] bg-[#0A2E36] text-white shadow-sm"
-                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                        }`}
-                      >
-                        <span className="text-xs">{selected ? "☑" : "☐"}</span>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <select
+                    value={hotelType}
+                    onChange={(e) =>
+                      setHotelType(
+                        e.target.value as "" | "BUDGET" | "THREE_STAR" | "FOUR_STAR" | "FIVE_STAR"
+                      )
+                    }
+                    className="h-10 rounded-md border border-input bg-white px-3 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  >
+                    <option value="">Select Star Rating...</option>
+                    {HOTEL_TYPE_CHOICES.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
                         {opt.label}
-                      </button>
-                    );
-                  })}
+                      </option>
+                    ))}
+                  </select>
+                  <Input
+                    placeholder="Optional remarks about star rating..."
+                    value={hotelTypeNotes}
+                    onChange={(e) => setHotelTypeNotes(e.target.value)}
+                    className="text-sm"
+                  />
                 </div>
-                <Input
-                  placeholder="Optional remarks about hotel category / star rating..."
-                  value={hotelTypeNotes}
-                  onChange={(e) => setHotelTypeNotes(e.target.value)}
-                  className="text-sm"
-                />
               </div>
 
               <div className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3">
@@ -406,35 +453,59 @@ export function HotelQuestionnaireClient({
           {/* SECTION 2: CHECK-IN, CHECK-OUT AND ROOM INVENTORY (7-NIGHT MIN. / FLAT ROOM BLOCK) */}
           <Card className="bg-white shadow-sm">
             <CardHeader className="border-b border-slate-100 pb-3">
-              <CardTitle className="text-base font-bold text-[#0A2E36]">
-                2. Check-In, Check-Out and Room Inventory{" "}
-                <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-sm font-bold text-amber-950">
-                  7-Night Min.
-                </span>{" "}
-                / Flat Room Block
+              <CardTitle className="text-base font-bold text-[#1E3A8A]">
+                2. Check-In, Check-Out and Room Inventory (7-Night Min. / Flat Room Block)
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-5 pt-5">
+              {/* Check-in time + Flexible? */}
               <div className="space-y-1.5">
                 <label className="text-sm font-semibold text-slate-800">
                   What is the check-in time? Is it flexible?
                 </label>
-                <Input
-                  placeholder="e.g. 2:00 PM — Early check-in possible subject to availability"
-                  value={checkInTime}
-                  onChange={(e) => setCheckInTime(e.target.value)}
-                />
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Input
+                    placeholder="Check-in time (e.g. 2:00 PM)"
+                    value={checkInTime}
+                    onChange={(e) => setCheckInTime(e.target.value)}
+                  />
+                  <select
+                    value={checkInFlexible}
+                    onChange={(e) =>
+                      setCheckInFlexible(e.target.value as "" | "Yes" | "No")
+                    }
+                    className="h-10 rounded-md border border-input bg-white px-3 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  >
+                    <option value="">Flexible? — Select Yes / No...</option>
+                    <option value="Yes">Flexible: Yes</option>
+                    <option value="No">Flexible: No</option>
+                  </select>
+                </div>
               </div>
 
+              {/* Check-out time + Flexible? */}
               <div className="space-y-1.5">
                 <label className="text-sm font-semibold text-slate-800">
                   What is the check-out time? Is it flexible?
                 </label>
-                <Input
-                  placeholder="e.g. 12:00 PM — Late check-out possible up to 2:00 PM"
-                  value={checkOutTime}
-                  onChange={(e) => setCheckOutTime(e.target.value)}
-                />
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Input
+                    placeholder="Check-out time (e.g. 12:00 PM)"
+                    value={checkOutTime}
+                    onChange={(e) => setCheckOutTime(e.target.value)}
+                  />
+                  <select
+                    value={checkOutFlexible}
+                    onChange={(e) =>
+                      setCheckOutFlexible(e.target.value as "" | "Yes" | "No")
+                    }
+                    className="h-10 rounded-md border border-input bg-white px-3 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  >
+                    <option value="">Flexible? — Select Yes / No...</option>
+                    <option value="Yes">Flexible: Yes</option>
+                    <option value="No">Flexible: No</option>
+                  </select>
+                </div>
               </div>
 
               <div className="space-y-1.5">
@@ -717,42 +788,43 @@ export function HotelQuestionnaireClient({
           {/* SECTION 3: DINING AND HOTEL FACILITIES */}
           <Card className="bg-white shadow-sm">
             <CardHeader className="border-b border-slate-100 pb-3">
-              <CardTitle className="text-base font-bold text-[#0A2E36]">
+              <CardTitle className="text-base font-bold text-[#1E3A8A]">
                 3. Dining and Hotel Facilities
               </CardTitle>
             </CardHeader>
             <CardContent className="divide-y divide-slate-100 pt-2">
-              <YesNoQuestionRow
+              <YesNoSelectRow
                 label="Is a regular restaurant available in the hotel?"
-                placeholder="Details (e.g. seating capacity, timings, cuisine)..."
+                placeholder="Optional details (seating capacity, timings, cuisine)..."
                 value={restaurantAvailable}
                 onChange={setRestaurantAvailable}
               />
-              <YesNoQuestionRow
+              <YesNoSelectRow
                 label="Is complimentary daily breakfast included for every delegate? If yes, specify the type."
+                detailsLabel="Breakfast type (if Yes):"
                 placeholder="e.g. Buffet breakfast (Indian & Continental), timings..."
                 value={breakfastIncluded}
                 onChange={setBreakfastIncluded}
               />
-              <YesNoQuestionRow
+              <YesNoSelectRow
                 label="Is there sufficient space for a bus staging/parking area outside the hotel and/or public transit access?"
-                placeholder="e.g. Dedicated staging space for coaches / public transit distance..."
+                placeholder="Optional details (coach bays, public transit access)..."
                 value={busParkingAvailable}
                 onChange={setBusParkingAvailable}
               />
-              <YesNoQuestionRow
+              <YesNoSelectRow
                 label="Will a designated meeting room be available to organize volunteers and delegate groups near/in the lobby?"
-                placeholder="e.g. Complimentary boardroom / chargeable rate & capacity..."
+                placeholder="Optional details (complimentary/chargeable, capacity)..."
                 value={meetingRoomsLobby}
                 onChange={setMeetingRoomsLobby}
               />
-              <YesNoQuestionRow
+              <YesNoSelectRow
                 label="Will space be available for a welcome desk in the lobby to greet and assist delegates?"
-                placeholder="e.g. Complimentary table & chairs in main lobby..."
+                placeholder="Optional details (table & chairs in main lobby)..."
                 value={welcomeDeskLobby}
                 onChange={setWelcomeDeskLobby}
               />
-              <YesNoQuestionRow
+              <YesNoSelectRow
                 label="Is a swimming pool available?"
                 placeholder="Optional details (timings, indoor/outdoor)..."
                 value={swimmingPoolAvailable}
@@ -764,43 +836,122 @@ export function HotelQuestionnaireClient({
           {/* SECTION 4: COMMERCIAL & ROOM BLOCK TERMS (FACT SHEET ALIGNMENT) */}
           <Card className="bg-white shadow-sm">
             <CardHeader className="border-b border-slate-100 pb-3">
-              <CardTitle className="text-base font-bold text-[#0A2E36]">
+              <CardTitle className="text-base font-bold text-[#1E3A8A]">
                 4. Commercial &amp; Room Block Terms (Fact Sheet Alignment)
               </CardTitle>
             </CardHeader>
-            <CardContent className="divide-y divide-slate-100 pt-2">
-              <YesNoQuestionRow
-                label="Can you provide a flat room block for a 7-night minimum (up to 10+ nights) at competitive commissioned rates?"
-                placeholder="Optional details (max nights, rate flexibility)..."
-                value={flatRoomBlock7Nights}
-                onChange={setFlatRoomBlock7Nights}
-              />
-              <YesNoQuestionRow
-                label="Can you provide 1 complimentary room night per 20 room nights booked (1:20 ratio or better)?"
-                placeholder="Optional details (e.g. 1:15 ratio, cumulative calculation)..."
-                value={complimentaryRatio1to20}
-                onChange={setComplimentaryRatio1to20}
-              />
-              <YesNoQuestionRow
-                label="Can you offer a 10% commission (or better) on all delegate room revenue booked in the block?"
-                placeholder="Optional details (commission % and payment schedule)..."
-                value={commission10PercentOffer}
-                onChange={setCommission10PercentOffer}
-              />
-              <YesNoQuestionRow
-                label="Are meeting planner points awarded on the room block per your hotel's planner policy?"
-                placeholder="Optional details (loyalty program / points cap)..."
-                value={meetingPlannerPoints}
-                onChange={setMeetingPlannerPoints}
-              />
-              <YesNoQuestionRow
-                label="Can reservations be booked 8–12 months in advance via an online booking link/code with a 1-night deposit guarantee?"
-                placeholder="Optional details (booking window, cancellation / deposit terms)..."
-                value={advanceOnlineBooking8to12Months}
-                onChange={setAdvanceOnlineBooking8to12Months}
-              />
+            <CardContent className="space-y-6 pt-2">
+              <div className="divide-y divide-slate-100">
+                <YesNoSelectRow
+                  label="Can you provide a flat room block for a 7-night minimum (up to 10+ nights) at competitive commissioned rates?"
+                  placeholder="Optional details (max nights, rate flexibility)..."
+                  value={flatRoomBlock7Nights}
+                  onChange={setFlatRoomBlock7Nights}
+                />
+                <YesNoSelectRow
+                  label="Can you provide 1 complimentary room night per 20 room nights booked (1:20 ratio or better)?"
+                  placeholder="Optional details (e.g. 1:15 ratio, cumulative calculation)..."
+                  value={complimentaryRatio1to20}
+                  onChange={setComplimentaryRatio1to20}
+                />
+                <YesNoSelectRow
+                  label="Can you offer a 10% commission (or better) on all delegate room revenue booked in the block?"
+                  placeholder="Optional details (commission % and payment schedule)..."
+                  value={commission10PercentOffer}
+                  onChange={setCommission10PercentOffer}
+                />
+                <YesNoSelectRow
+                  label="Are meeting planner points awarded on the room block per your hotel's planner policy?"
+                  placeholder="Optional details (loyalty program / points cap)..."
+                  value={meetingPlannerPoints}
+                  onChange={setMeetingPlannerPoints}
+                />
+                <YesNoSelectRow
+                  label="Can reservations be booked 8–12 months in advance via an online booking link/code with a 1-night deposit guarantee?"
+                  placeholder="Optional details (booking window, cancellation / deposit terms)..."
+                  value={advanceOnlineBooking8to12Months}
+                  onChange={setAdvanceOnlineBooking8to12Months}
+                />
+              </div>
 
-              <div className="space-y-1.5 pt-4">
+              {/* Date Window Preference Ranking Table */}
+              <div className="space-y-2.5 border-t border-slate-200 pt-5">
+                <div className="text-sm font-bold text-[#1E3A8A]">
+                  Date Window Preference Ranking (Select from Pick List — Option 1 = Highest
+                  Inventory / Lowest Price):
+                </div>
+                <div className="overflow-hidden rounded-lg border border-slate-200">
+                  <div className="hidden grid-cols-12 bg-[#1E3A8A] px-4 py-2.5 text-xs font-semibold text-white sm:grid">
+                    <div className="col-span-6">
+                      Preference Rank (Highest Inventory / Lowest Price)
+                    </div>
+                    <div className="col-span-6">Selected Date Window (Pick List)</div>
+                  </div>
+                  <div className="divide-y divide-slate-200">
+                    {RANK_LABELS.map((rankLabel, idx) => {
+                      const rank = dateRanks[idx] ?? {
+                        selected: "",
+                        customFrom: "",
+                        customTo: "",
+                      };
+                      return (
+                        <div
+                          key={rankLabel}
+                          className="grid gap-2.5 bg-white p-3.5 sm:grid-cols-12 sm:items-center"
+                        >
+                          <div className="text-sm font-semibold text-slate-800 sm:col-span-6">
+                            {rankLabel}
+                          </div>
+                          <div className="space-y-2 sm:col-span-6">
+                            <select
+                              value={rank.selected}
+                              onChange={(e) =>
+                                updateRank(idx, { selected: e.target.value })
+                              }
+                              className="h-9 w-full rounded-md border border-input bg-white px-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            >
+                              <option value="">Select Date Window...</option>
+                              {dateWindowOptions.map((win) => (
+                                <option key={win} value={win}>
+                                  {win}
+                                </option>
+                              ))}
+                              <option value={CUSTOM_WINDOW_VALUE}>
+                                Enter Custom Date Window...
+                              </option>
+                            </select>
+
+                            {rank.selected === CUSTOM_WINDOW_VALUE && (
+                              <div className="grid grid-cols-2 gap-2">
+                                <Input
+                                  type="date"
+                                  aria-label={`Option ${idx + 1} From Date`}
+                                  value={rank.customFrom}
+                                  onChange={(e) =>
+                                    updateRank(idx, { customFrom: e.target.value })
+                                  }
+                                  className="h-8 text-xs"
+                                />
+                                <Input
+                                  type="date"
+                                  aria-label={`Option ${idx + 1} To Date`}
+                                  value={rank.customTo}
+                                  onChange={(e) =>
+                                    updateRank(idx, { customTo: e.target.value })
+                                  }
+                                  className="h-8 text-xs"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5 border-t border-slate-100 pt-4">
                 <label className="text-sm font-semibold text-slate-800">
                   Any additional comments, group rates, or incentives you wish to add?
                 </label>
@@ -836,13 +987,15 @@ export function HotelQuestionnaireClient({
   );
 }
 
-function YesNoQuestionRow({
+function YesNoSelectRow({
   label,
+  detailsLabel,
   placeholder,
   value,
   onChange,
 }: {
   label: string;
+  detailsLabel?: string;
   placeholder: string;
   value: YesNoAnswer;
   onChange: (next: YesNoAnswer) => void;
@@ -851,35 +1004,36 @@ function YesNoQuestionRow({
     <div className="space-y-2 py-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <label className="text-sm font-semibold text-slate-800">{label}</label>
-        <div className="flex shrink-0 items-center gap-2">
-          {(["Yes", "No"] as const).map((opt) => {
-            const active = value.choice === opt;
-            return (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => onChange({ ...value, choice: active ? "" : opt })}
-                className={`inline-flex items-center gap-1 rounded-md border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                  active
-                    ? opt === "Yes"
-                      ? "border-emerald-600 bg-emerald-600 text-white"
-                      : "border-slate-700 bg-slate-700 text-white"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                <span>{active ? "☑" : "☐"}</span>
-                {opt}
-              </button>
-            );
-          })}
-        </div>
+        <select
+          value={value.choice}
+          onChange={(e) =>
+            onChange({ ...value, choice: e.target.value as "" | "Yes" | "No" })
+          }
+          className="h-9 shrink-0 rounded-md border border-input bg-white px-3 text-sm font-medium text-slate-800 sm:w-44 focus:outline-none focus:ring-2 focus:ring-primary/30"
+        >
+          <option value="">Select Yes / No...</option>
+          <option value="Yes">Yes</option>
+          <option value="No">No</option>
+        </select>
       </div>
-      <Input
-        placeholder={placeholder}
-        value={value.details}
-        onChange={(e) => onChange({ ...value, details: e.target.value })}
-        className="text-sm"
-      />
+      {detailsLabel ? (
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center">
+          <span className="shrink-0 text-xs font-medium text-slate-600">{detailsLabel}</span>
+          <Input
+            placeholder={placeholder}
+            value={value.details}
+            onChange={(e) => onChange({ ...value, details: e.target.value })}
+            className="text-sm"
+          />
+        </div>
+      ) : (
+        <Input
+          placeholder={placeholder}
+          value={value.details}
+          onChange={(e) => onChange({ ...value, details: e.target.value })}
+          className="text-sm"
+        />
+      )}
     </div>
   );
 }
