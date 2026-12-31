@@ -420,6 +420,16 @@ export async function GET(
       );
     });
 
+    children.push(
+      sectionHeading("SUBMISSION DETAILS"),
+      ...questionBlock(
+        "1. Name of the Person Submitting the Form:",
+        general.submittedByName || general.contactPersonName || ""
+      ),
+      ...questionBlock("2. Contact Number:", general.submittedByContact || ""),
+      ...questionBlock("3. Date of Submission:", general.submissionDate || "")
+    );
+
     const doc = new Document({
       sections: [
         {

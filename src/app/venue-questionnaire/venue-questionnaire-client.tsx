@@ -112,6 +112,15 @@ export function VenueQuestionnaireClient({
   const [taxesDepositsCharges, setTaxesDepositsCharges] = React.useState("");
   const [totalEstimatedCostInr, setTotalEstimatedCostInr] = React.useState("");
 
+  // 4. Submission Details
+  const [submittedByName, setSubmittedByName] = React.useState("");
+  const [submittedByContact, setSubmittedByContact] = React.useState("");
+  const [submissionDate, setSubmissionDate] = React.useState(() => {
+    const now = new Date();
+    const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+    return ist.toISOString().slice(0, 10);
+  });
+
   const [website, setWebsite] = React.useState(""); // honeypot
   const [submitting, setSubmitting] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
@@ -207,6 +216,9 @@ export function VenueQuestionnaireClient({
           excludedFromRental,
           taxesDepositsCharges,
           totalEstimatedCostInr,
+          submittedByName,
+          submittedByContact,
+          submissionDate,
         }),
       });
       const payload = (await res.json()) as {
@@ -819,6 +831,50 @@ export function VenueQuestionnaireClient({
                   className="font-mono"
                 />
               </FieldBlock>
+            </CardContent>
+          </Card>
+
+          {/* SECTION 4: SUBMISSION DETAILS */}
+          <Card className="bg-white shadow-sm">
+            <CardHeader className="border-b border-slate-100 pb-3">
+              <CardTitle className="text-base font-bold uppercase tracking-wide text-primary">
+                Submission Details
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 pt-5 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-semibold text-slate-800">
+                  1. Name of the Person Submitting the Form <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  required
+                  placeholder="Enter full name"
+                  value={submittedByName}
+                  onChange={(e) => setSubmittedByName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-semibold text-slate-800">
+                  2. Contact Number <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  required
+                  placeholder="e.g. +91 98..."
+                  value={submittedByContact}
+                  onChange={(e) => setSubmittedByContact(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-semibold text-slate-800">
+                  3. Date of Submission <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  type="date"
+                  required
+                  value={submissionDate}
+                  onChange={(e) => setSubmissionDate(e.target.value)}
+                />
+              </div>
             </CardContent>
           </Card>
 

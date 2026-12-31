@@ -25,6 +25,9 @@ export interface VenueGeneralDetails {
   availableDates?: string;
   availableDatesComments?: string;
   generalVenueComments?: string;
+  submittedByName?: string;
+  submittedByContact?: string;
+  submissionDate?: string;
 }
 
 export interface SubVenueAnswerEntry {

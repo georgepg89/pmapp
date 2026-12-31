@@ -94,6 +94,11 @@ const venueQuestionnaireSchema = z.object({
   excludedFromRental: str(1000),
   taxesDepositsCharges: str(1000),
   totalEstimatedCostInr: str(200),
+
+  // 4. Submission Details
+  submittedByName: str(150),
+  submittedByContact: str(64),
+  submissionDate: str(40),
 });
 
 function setAns(map: SubVenueResponsesMap, key: string, value: string, comment?: string) {
@@ -244,12 +249,22 @@ export async function POST(req: NextRequest) {
 
     const existingGeneral =
       (existingSurvey?.inspectionDetails as VenueGeneralDetails | null) ?? {};
+    const effectiveContactName = input.contactPerson || input.submittedByName;
     const mergedGeneral: VenueGeneralDetails = {
       ...existingGeneral,
       ...(input.inspectionDateTime ? { inspectionDateTime: input.inspectionDateTime } : {}),
-      ...(input.contactPerson ? { contactPersonName: input.contactPerson } : {}),
-      ...(input.contactComments ? { contactPersonComments: input.contactComments } : {}),
+      ...(effectiveContactName ? { contactPersonName: effectiveContactName } : {}),
+      ...(input.contactComments || input.submittedByContact
+        ? {
+            contactPersonComments: [input.contactComments, input.submittedByContact]
+              .filter(Boolean)
+              .join(" • "),
+          }
+        : {}),
       ...(input.availableDates ? { availableDates: input.availableDates } : {}),
+      ...(input.submittedByName ? { submittedByName: input.submittedByName } : {}),
+      ...(input.submittedByContact ? { submittedByContact: input.submittedByContact } : {}),
+      ...(input.submissionDate ? { submissionDate: input.submissionDate } : {}),
       ...(input.venueTypeDetails || input.venueTypeComments
         ? {
             generalVenueComments: [
@@ -382,7 +397,7 @@ export async function POST(req: NextRequest) {
             recipientId,
             type: "VENUE_QUESTIONNAIRE_SUBMITTED",
             title: `Venue Questionnaire Received: ${input.venueName}`,
-            message: `${input.venueName}${input.contactPerson ? ` (${input.contactPerson})` : ""} submitted the online Venue Questionnaire (${subVenueLabel}). Open Venues to review.`,
+            message: `${input.venueName}${effectiveContactName ? ` (${effectiveContactName})` : ""} submitted the online Venue Questionnaire (${subVenueLabel}). Open Venues to review.`,
             entityType: "SURVEY",
             entityId: surveyId,
             actionUrl: `/surveys/${surveyId}?tab=checklist`,
