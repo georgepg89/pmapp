@@ -92,6 +92,9 @@ const hotelQuestionnaireSchema = z.object({
   dateWindowOption4: z.string().trim().max(200).default(""),
 
   additionalComments: z.string().trim().max(3000).default(""),
+  submittedByName: z.string().trim().max(150).default(""),
+  submittedByContact: z.string().trim().max(64).default(""),
+  submissionDate: z.string().trim().max(40).default(""),
 });
 
 function mergeAnswer(
@@ -450,6 +453,28 @@ export async function POST(req: NextRequest) {
       };
     }
 
+    // Submission Details
+    mergeAnswer(mergedResponses, "questionnaireSubmittedByName", input.submittedByName);
+    mergeAnswer(mergedResponses, "questionnaireSubmittedByContact", input.submittedByContact);
+    mergeAnswer(mergedResponses, "questionnaireSubmissionDate", input.submissionDate);
+
+    const effectiveContactPerson = input.contactPerson || input.submittedByName;
+    const effectiveContactPhone = input.contactPhone || input.submittedByContact;
+    if (
+      (effectiveContactPerson || effectiveContactPhone || input.contactEmail) &&
+      !mergedResponses.contactPersonName?.value
+    ) {
+      const contactLine = [effectiveContactPerson, effectiveContactPhone, input.contactEmail]
+        .filter(Boolean)
+        .join(" | ");
+      mergeAnswer(
+        mergedResponses,
+        "contactPersonName",
+        effectiveContactPerson || contactLine,
+        contactLine
+      );
+    }
+
     const summary = computeHotelChecklistSummary(mergedResponses);
     const syncedRate =
       summary.doubleOfferedInr > 0
@@ -526,8 +551,8 @@ export async function POST(req: NextRequest) {
             address: input.address,
             area: input.address.slice(0, 120),
             category: input.hotelType as HotelCategory,
-            ...(input.contactPerson ? { contactPerson: input.contactPerson } : {}),
-            ...(input.contactPhone ? { contactPhone: input.contactPhone } : {}),
+            ...(effectiveContactPerson ? { contactPerson: effectiveContactPerson } : {}),
+            ...(effectiveContactPhone ? { contactPhone: effectiveContactPhone } : {}),
             ...(input.contactEmail ? { contactEmail: input.contactEmail } : {}),
             ...(summary.totalRoomsAvailable > 0 ? { totalRooms: summary.totalRoomsAvailable } : {}),
             ...(summary.totalBlockableRooms > 0
@@ -552,8 +577,8 @@ export async function POST(req: NextRequest) {
             address: input.address,
             area: input.address.slice(0, 120),
             category: input.hotelType as HotelCategory,
-            contactPerson: input.contactPerson || null,
-            contactPhone: input.contactPhone || null,
+            contactPerson: effectiveContactPerson || null,
+            contactPhone: effectiveContactPhone || null,
             contactEmail: input.contactEmail || null,
             totalRooms: summary.totalRoomsAvailable,
             blockedRooms: summary.totalBlockableRooms,
@@ -581,7 +606,7 @@ export async function POST(req: NextRequest) {
             recipientId,
             type: "HOTEL_QUESTIONNAIRE_SUBMITTED",
             title: `Hotel Questionnaire Received: ${input.hotelName}`,
-            message: `${input.hotelName}${input.contactPerson ? ` (${input.contactPerson})` : ""} submitted the online Room Block Questionnaire (${summary.totalRoomsAvailable || 0} total rooms, ${summary.totalBlockableRooms || 0} blockable). Open Hotels to review.`,
+            message: `${input.hotelName}${effectiveContactPerson ? ` (${effectiveContactPerson})` : ""} submitted the online Room Block Questionnaire (${summary.totalRoomsAvailable || 0} total rooms, ${summary.totalBlockableRooms || 0} blockable). Open Hotels to review.`,
             entityType: "HOTEL",
             entityId: hotelId,
             actionUrl: "/hotels",

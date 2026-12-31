@@ -303,6 +303,12 @@ export async function GET(
     const additionalComments =
       answerText(r.hotelQuestionnaireComments) || (hotel.notes ?? "").trim();
 
+    const submittedByName =
+      answerText(r.questionnaireSubmittedByName) || hotel.contactPerson || "";
+    const submittedByContact =
+      answerText(r.questionnaireSubmittedByContact) || hotel.contactPhone || "";
+    const submissionDate = answerText(r.questionnaireSubmissionDate);
+
     const children: (Paragraph | Table)[] = [
       new Paragraph({
         alignment: AlignmentType.LEFT,
@@ -570,6 +576,19 @@ export async function GET(
             "Any additional comments, group rates, or incentives you wish to add?",
             additionalComments
           ),
+        ],
+      }),
+
+      // 5. Submission Details
+      sectionHeading("5. Submission Details"),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          qaTableRow("1. Name of the Person Submitting the Form:", submittedByName, {
+            boldAnswer: Boolean(submittedByName),
+          }),
+          qaTableRow("2. Contact Number:", submittedByContact),
+          qaTableRow("3. Date of Submission:", submissionDate),
         ],
       }),
     ];
